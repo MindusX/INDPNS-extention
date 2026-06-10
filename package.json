@@ -1,0 +1,79 @@
+{
+  "name": "mindus-forge",
+  "displayName": "Mindus Forge",
+  "description": "Génération de projets complets, analyse de code et autocomplétion IA",
+  "version": "1.0.0",
+  "publisher": "mindusforge",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Machine Learning"
+  ],
+  "activationEvents": [
+    "onLanguage:javascript",
+    "onLanguage:typescript",
+    "onLanguage:python",
+    "onCommand:mindus-forge.generateProject",
+    "onCommand:mindus-forge.analyzeCode",
+    "onCommand:mindus-forge.openChat"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "mindus-forge.generateProject",
+        "title": "Mindus Forge: Generate Project"
+      },
+      {
+        "command": "mindus-forge.analyzeCode",
+        "title": "Mindus Forge: Analyze Code"
+      },
+      {
+        "command": "mindus-forge.openChat",
+        "title": "Mindus Forge: Open Chat"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "mindus-forge.generateProject",
+        "key": "ctrl+shift+g",
+        "mac": "cmd+shift+g"
+      },
+      {
+        "command": "mindus-forge.openChat",
+        "key": "ctrl+shift+m",
+        "mac": "cmd+shift+m"
+      }
+    ],
+    "configuration": {
+      "title": "Mindus Forge",
+      "properties": {
+        "mindus-forge.apiUrl": {
+          "type": "string",
+          "default": "https://mindusforge.onrender.com",
+          "description": "URL de l'API Mindus Forge"
+        },
+        "mindus-forge.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Votre clé API Mindus Forge"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "axios": "^1.6.0"
+  }
+}
