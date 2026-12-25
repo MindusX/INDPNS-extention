@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.json", "compilerOptions": { "outDir": "../out", "rootDir": "../src", "typeRoots": ["/opt/node-tools/node_modules/@types"] }, "include": ["../src", "../typings"] }

@@ -1,88 +1,69 @@
+/** Suggestions en ligne. Mode « manual » par défaut : chaque requête compte dans le quota du compte. */
 import * as vscode from 'vscode';
-import { MindusClient } from '../api/mindusClient';
+import { ApiError } from '../api/mindusClient';
+import { redact, REDACTED } from '../core/security';
+import { Session } from '../services/session';
+import { assertSendable } from '../services/ui';
 
-export class CompletionProvider implements vscode.CompletionItemProvider {
-    private debounceTimer: NodeJS.Timeout | null = null;
-    private abortController: AbortController | null = null;
-    
-    constructor(private client: MindusClient) {}
-    
-    async provideCompletionItems(
-        document: vscode.TextDocument,
-        position: vscode.Position,
-        token: vscode.CancellationToken
-    ): Promise<vscode.CompletionItem[] | null> {
-        // Récupérer le texte de la ligne avant le curseur
-        const linePrefix = document.lineAt(position).text.substr(0, position.character);
-        
-        // Ne pas suggérer si trop peu de caractères
-        if (linePrefix.trim().length < 3) {
-            return null;
+export function cleanCompletion(text: string): string {
+    const fence = /```[\w+-]*\r?\n([\s\S]*?)(\r?\n```|$)/.exec(text);
+    const out = (fence ? fence[1] : text).replace(/<\|?cursor\|?>/gi, '').replace(/\s+$/, '');
+    return out.includes(REDACTED) ? '' : out;
+}
+
+/** Attend le délai, ou abandonne immédiatement si l'éditeur annule. */
+function sleep(ms: number, token: vscode.CancellationToken): Promise<boolean> {
+    return new Promise(resolve => {
+        if (token.isCancellationRequested) { resolve(false); return; }
+        const sub = token.onCancellationRequested(() => { clearTimeout(timer); sub.dispose(); resolve(false); });
+        const timer = setTimeout(() => { sub.dispose(); resolve(true); }, ms);
+    });
+}
+
+export class CompletionProvider implements vscode.InlineCompletionItemProvider {
+    private readonly cache = new Map<string, string>();
+    private pausedUntil = 0;
+
+    constructor(private readonly session: Session) {}
+
+    async provideInlineCompletionItems(document: vscode.TextDocument, position: vscode.Position,
+        context: vscode.InlineCompletionContext, token: vscode.CancellationToken): Promise<vscode.InlineCompletionItem[] | undefined> {
+        const mode = vscode.workspace.getConfiguration('mindus-forge').get<string>('completion.mode', 'manual');
+        const manual = context.triggerKind === vscode.InlineCompletionTriggerKind.Invoke;
+        if (mode === 'off' || (!manual && mode !== 'auto') || Date.now() < this.pausedUntil) { return undefined; }
+        try { assertSendable(document); } catch { return undefined; }
+
+        const prefix = redact(document.getText(new vscode.Range(new vscode.Position(Math.max(0, position.line - 80), 0), position))).slice(-2400);
+        const suffix = redact(document.getText(new vscode.Range(position, new vscode.Position(position.line + 25, 0)))).slice(0, 600);
+        if (!manual && prefix.trim().length < 10) { return undefined; }
+        const item = (s: string) => [new vscode.InlineCompletionItem(s, new vscode.Range(position, position))];
+        const key = `${document.languageId}\u0000${prefix}\u0000${suffix}`;
+        const cached = this.cache.get(key);
+        if (cached) { return item(cached); }
+        if (!await sleep(manual ? 0 : 700, token)) { return undefined; }
+
+        const controller = new AbortController();
+        const sub = token.onCancellationRequested(() => controller.abort());
+        try {
+            const model = await this.session.model();
+            const reply = await this.session.client.chat([{ role: 'user', content:
+                `Language: ${document.languageId}\nFile: ${vscode.workspace.asRelativePath(document.uri)}\n<before>\n${prefix}<cursor>\n</before>\n<after>\n${suffix}\n</after>` }], {
+                model: model.id, max_tokens: 160, temperature: 0.1, signal: controller.signal,
+                system: 'You are a code completion engine. Output ONLY the code to insert at <cursor>. No explanation, no markdown, do not repeat existing code.',
+            });
+            const text = cleanCompletion(reply.content);
+            if (!text || token.isCancellationRequested) { return undefined; }
+            if (this.cache.size >= 50) { this.cache.delete(this.cache.keys().next().value as string); }
+            this.cache.set(key, text);
+            return item(text);
+        } catch (e) {
+            if (e instanceof ApiError && (e.status === 429 || e.status === 402 || e.status === 401)) {
+                this.pausedUntil = Date.now() + (e.retryAfter ?? 300) * 1000;
+            }
+            if (manual) { void vscode.window.setStatusBarMessage(`Mindus Forge : ${(e as Error).message}`, 8000); }
+            return undefined;
+        } finally {
+            sub.dispose();
         }
-        
-        return new Promise((resolve) => {
-            // Annuler la requête précédente si elle existe
-            if (this.abortController) {
-                this.abortController.abort();
-            }
-            
-            // Nettoyer le timer précédent
-            if (this.debounceTimer) {
-                clearTimeout(this.debounceTimer);
-            }
-            
-            // Debounce de 400ms pour éviter trop d'appels API
-            this.debounceTimer = setTimeout(async () => {
-                try {
-                    // Créer un nouvel AbortController pour cette requête
-                    this.abortController = new AbortController();
-                    
-                    // Vérifier si l'utilisateur a annulé
-                    if (token.isCancellationRequested) {
-                        resolve(null);
-                        return;
-                    }
-                    
-                    // Récupérer le texte complet avant le curseur (contexte)
-                    const textBeforeCursor = document.getText(
-                        new vscode.Range(0, 0, position.line, position.character)
-                    );
-                    
-                    // Obtenir la suggestion via l'API
-                    const suggestion = await this.client.getCompletion(
-                        textBeforeCursor,
-                        document.languageId,
-                        this.abortController.signal
-                    );
-                    
-                    // Vérifier si la requête a été annulée
-                    if (this.abortController.signal.aborted) {
-                        resolve(null);
-                        return;
-                    }
-                    
-                    if (suggestion && suggestion.trim().length > 0) {
-                        // Créer l'item de complétion
-                        const item = new vscode.CompletionItem(suggestion, vscode.CompletionItemKind.Text);
-                        item.insertText = suggestion;
-                        item.detail = 'Mindus Forge AI';
-                        item.documentation = new vscode.MarkdownString(
-                            '✨ Suggestion générée par **Mindus Forge**\n\nAppuie sur `Tab` pour accepter'
-                        );
-                        item.sortText = '0'; // Priorité haute
-                        item.preselect = true;
-                        
-                        resolve([item]);
-                    } else {
-                        resolve(null);
-                    }
-                } catch (error) {
-                    console.error('Completion error:', error);
-                    resolve(null);
-                } finally {
-                    this.abortController = null;
-                }
-            }, 400);
-        });
     }
 }

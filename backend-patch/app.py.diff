@@ -1,0 +1,10 @@
+--- a/app.py	2026-12-25 18:31:48.294041694 -0400
++++ b/app.py	2026-12-25 18:31:48.306199843 -0400
+@@ -1177,6 +1177,7 @@
+
+     try:
+         from api_public_routes import api_public_bp
++        import api_research_routes  # noqa: F401 — ajoute POST /api/v1/research/search
+         app.register_blueprint(api_public_bp)
+         force_log("=" * 40)
+         force_log("🌐✅ Blueprint API Public v1 ENREGISTRÉ AVEC SUCCÈS")

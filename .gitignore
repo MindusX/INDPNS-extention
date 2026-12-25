@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Mindus Forge
+node_modules/
+out/
+*.vsix
+__pycache__/

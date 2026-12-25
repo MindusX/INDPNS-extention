@@ -1,39 +1,411 @@
 {
   "name": "mindus-forge",
   "displayName": "Mindus Forge",
-  "description": "Génération de projets complets, analyse de code et autocomplétion IA",
-  "version": "1.0.0",
+  "description": "Agent développeur IA : chat, modification de projet avec prévisualisation, assistant de code, Git et terminal, avec votre compte Mindus Forge.",
+  "version": "2.0.0",
   "publisher": "mindusforge",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0d0d0e",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MindusX/INDPNS-extention.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
+    "AI",
     "Programming Languages",
-    "Snippets",
-    "Machine Learning"
+    "Machine Learning",
+    "Chat"
+  ],
+  "keywords": [
+    "ai",
+    "agent",
+    "chat",
+    "completion",
+    "mindus"
   ],
   "activationEvents": [
-    "onLanguage:javascript",
-    "onLanguage:typescript",
-    "onLanguage:python",
-    "onCommand:mindus-forge.generateProject",
-    "onCommand:mindus-forge.analyzeCode",
-    "onCommand:mindus-forge.openChat"
+    "onStartupFinished"
   ],
   "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dans un dossier non approuvé, l’agent, le terminal, Git et l’application de modifications sont désactivés."
+    },
+    "virtualWorkspaces": false
+  },
   "contributes": {
     "commands": [
       {
+        "command": "mindus-forge.openChat",
+        "title": "Ouvrir le chat",
+        "category": "Mindus Forge",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "mindus-forge.newChat",
+        "title": "Nouvelle conversation",
+        "category": "Mindus Forge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "mindus-forge.connect",
+        "title": "Connexion",
+        "category": "Mindus Forge",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "mindus-forge.disconnect",
+        "title": "Déconnexion",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.refresh",
+        "title": "Actualiser",
+        "category": "Mindus Forge",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "mindus-forge.selectModel",
+        "title": "Choisir le modèle",
+        "category": "Mindus Forge"
+      },
+      {
         "command": "mindus-forge.generateProject",
-        "title": "Mindus Forge: Generate Project"
+        "title": "Generate Project",
+        "category": "Mindus Forge"
       },
       {
         "command": "mindus-forge.analyzeCode",
-        "title": "Mindus Forge: Analyze Code"
+        "title": "Analyze Code",
+        "category": "Mindus Forge"
       },
       {
-        "command": "mindus-forge.openChat",
-        "title": "Mindus Forge: Open Chat"
+        "command": "mindus-forge.newTask",
+        "title": "Nouvelle tâche agent",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.stopTask",
+        "title": "Arrêter l’agent",
+        "category": "Mindus Forge",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "mindus-forge.resumeTask",
+        "title": "Reprendre la tâche",
+        "category": "Mindus Forge",
+        "icon": "$(debug-continue)"
+      },
+      {
+        "command": "mindus-forge.undoTask",
+        "title": "Restaurer les fichiers",
+        "category": "Mindus Forge",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "mindus-forge.deleteTask",
+        "title": "Supprimer la tâche",
+        "category": "Mindus Forge",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "mindus-forge.renameConversation",
+        "title": "Renommer",
+        "category": "Mindus Forge",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "mindus-forge.deleteConversation",
+        "title": "Supprimer",
+        "category": "Mindus Forge",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "mindus-forge.explain",
+        "title": "Explain with Mindus Forge",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.fix",
+        "title": "Fix with Mindus Forge",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.refactor",
+        "title": "Refactor with Mindus Forge",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.optimize",
+        "title": "Optimize with Mindus Forge",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.generateTests",
+        "title": "Generate Tests",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.document",
+        "title": "Document Code",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.review",
+        "title": "Review Selection",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.architecture",
+        "title": "Suggestions d’architecture",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.generateCode",
+        "title": "Générer du code",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.convert",
+        "title": "Convertir / migrer",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.complete",
+        "title": "Suggérer du code ici",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.runTests",
+        "title": "Lancer les tests",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.terminal",
+        "title": "Assistant terminal",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.searchProject",
+        "title": "Rechercher dans le projet",
+        "category": "Mindus Forge",
+        "icon": "$(search)"
+      },
+      {
+        "command": "mindus-forge.research",
+        "title": "Recherche web",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitExplain",
+        "title": "Git : expliquer les changements",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitCheck",
+        "title": "Git : vérifier avant commit",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitCommit",
+        "title": "Git : préparer un commit",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitConflicts",
+        "title": "Git : expliquer les conflits",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitBranches",
+        "title": "Git : analyser les branches",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.gitPr",
+        "title": "Git : préparer une pull request",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.settings",
+        "title": "Réglages",
+        "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.privacy",
+        "title": "Confidentialité",
+        "category": "Mindus Forge"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mindusForge",
+          "title": "Mindus Forge",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "mindusForge": [
+        {
+          "type": "webview",
+          "id": "mindusForge.chat",
+          "name": "Mindus Chat"
+        },
+        {
+          "id": "mindusForge.tasks",
+          "name": "AI Agent"
+        },
+        {
+          "id": "mindusForge.project",
+          "name": "Project Explorer",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "mindusForge.assistants",
+          "name": "Assistants"
+        },
+        {
+          "id": "mindusForge.history",
+          "name": "Conversation History",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "mindusForge.account",
+          "name": "Account & Usage",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mindus-forge.resumeTask",
+          "when": "false"
+        },
+        {
+          "command": "mindus-forge.undoTask",
+          "when": "false"
+        },
+        {
+          "command": "mindus-forge.deleteTask",
+          "when": "false"
+        },
+        {
+          "command": "mindus-forge.renameConversation",
+          "when": "false"
+        },
+        {
+          "command": "mindus-forge.deleteConversation",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mindus-forge.newChat",
+          "when": "view == mindusForge.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "mindus-forge.stopTask",
+          "when": "view == mindusForge.tasks",
+          "group": "navigation"
+        },
+        {
+          "command": "mindus-forge.refresh",
+          "when": "view =~ /^mindusForge\\.(project|history|account)$/",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "mindus-forge.resumeTask",
+          "when": "viewItem == task",
+          "group": "inline@1"
+        },
+        {
+          "command": "mindus-forge.undoTask",
+          "when": "viewItem == task",
+          "group": "inline@2"
+        },
+        {
+          "command": "mindus-forge.deleteTask",
+          "when": "viewItem == task",
+          "group": "inline@3"
+        },
+        {
+          "command": "mindus-forge.renameConversation",
+          "when": "viewItem == conversation",
+          "group": "inline@1"
+        },
+        {
+          "command": "mindus-forge.deleteConversation",
+          "when": "viewItem == conversation",
+          "group": "inline@2"
+        }
+      ],
+      "mindusForge.editor": [
+        {
+          "command": "mindus-forge.explain",
+          "when": "editorTextFocus",
+          "group": "1@0"
+        },
+        {
+          "command": "mindus-forge.fix",
+          "when": "editorTextFocus",
+          "group": "1@1"
+        },
+        {
+          "command": "mindus-forge.refactor",
+          "when": "editorTextFocus",
+          "group": "1@2"
+        },
+        {
+          "command": "mindus-forge.optimize",
+          "when": "editorTextFocus",
+          "group": "1@3"
+        },
+        {
+          "command": "mindus-forge.generateTests",
+          "when": "editorTextFocus",
+          "group": "1@4"
+        },
+        {
+          "command": "mindus-forge.document",
+          "when": "editorTextFocus",
+          "group": "1@5"
+        },
+        {
+          "command": "mindus-forge.review",
+          "when": "editorTextFocus",
+          "group": "1@6"
+        },
+        {
+          "command": "mindus-forge.analyzeCode",
+          "when": "editorTextFocus",
+          "group": "1@7"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "mindusForge.editor",
+          "group": "mindus"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "mindusForge.editor",
+        "label": "Mindus Forge"
       }
     ],
     "keybindings": [
@@ -46,6 +418,11 @@
         "command": "mindus-forge.openChat",
         "key": "ctrl+shift+m",
         "mac": "cmd+shift+m"
+      },
+      {
+        "command": "mindus-forge.complete",
+        "key": "alt+\\",
+        "when": "editorTextFocus"
       }
     ],
     "configuration": {
@@ -53,27 +430,73 @@
       "properties": {
         "mindus-forge.apiUrl": {
           "type": "string",
-          "default": "https://mindusforge.onrender.com",
-          "description": "URL de l'API Mindus Forge"
+          "default": "https://forge.indpns.com",
+          "scope": "application",
+          "description": "Adresse du serveur Mindus Forge (HTTPS)."
         },
         "mindus-forge.apiKey": {
           "type": "string",
           "default": "",
-          "description": "Votre clé API Mindus Forge"
+          "scope": "window",
+          "deprecationMessage": "Utilisez « Mindus Forge: Connexion » : la clé est conservée dans le stockage sécurisé."
+        },
+        "mindus-forge.completion.mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "auto",
+            "off"
+          ],
+          "default": "manual",
+          "scope": "application",
+          "markdownDescription": "`manual` : Alt+\\\\ ; `auto` : pendant la frappe (consomme votre quota et, avec un modèle payant, vos crédits)."
+        },
+        "mindus-forge.agent.approval": {
+          "type": "string",
+          "enum": [
+            "each",
+            "plan"
+          ],
+          "default": "each",
+          "scope": "application",
+          "description": "each : confirmer chaque fichier ; plan : confirmer le plan (suppressions, fichiers d’exécution et commandes restent confirmés)."
+        },
+        "mindus-forge.agent.maxSteps": {
+          "type": "number",
+          "default": 25,
+          "minimum": 3,
+          "maximum": 100,
+          "scope": "application",
+          "description": "Nombre maximal de requêtes IA par exécution de l’agent."
+        },
+        "mindus-forge.terminal.timeoutSeconds": {
+          "type": "number",
+          "default": 180,
+          "minimum": 5,
+          "maximum": 1800,
+          "scope": "application"
+        },
+        "mindus-forge.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Motifs supplémentaires à exclure de l’index (syntaxe .gitignore)."
         }
       }
     }
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test test/*.test.js",
+    "package": "npm run compile && python3 scripts/build_vsix.py",
+    "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "~1.85.0",
     "typescript": "^5.0.0"
-  },
-  "dependencies": {
-    "axios": "^1.6.0"
   }
 }
