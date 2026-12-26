@@ -94,7 +94,7 @@ export function assistantNodes(): Node[] {
             new Node('Sandbox distante : indisponible', { icon: 'circle-slash', tooltip: 'L’API Mindus Forge ne publie aucune route d’exécution de code.' })]),
         group('Web Research', 'globe', [item('Rechercher…', 'research', 'search')]),
         group('Terminal Assistant', 'terminal', [item('Demander des commandes…', 'terminal', 'terminal')]),
-        group('Git Assistant', 'git-commit', [item('Expliquer les changements', 'gitExplain', 'diff'), item('Vérifier avant commit', 'gitCheck', 'checklist'),
+        group('Git Assistant', 'git-commit', [item('Statut', 'gitStatus', 'info'), item('Expliquer les changements', 'gitExplain', 'diff'), item('Vérifier avant commit', 'gitCheck', 'checklist'),
             item('Préparer un commit', 'gitCommit', 'git-commit'), item('Expliquer les conflits', 'gitConflicts', 'warning'),
             item('Analyser les branches', 'gitBranches', 'git-branch'), item('Préparer une pull request', 'gitPr', 'git-pull-request')]),
         group('Settings', 'gear', [item('Réglages', 'settings', 'settings-gear'), item('Choisir le modèle', 'selectModel', 'hubot'),

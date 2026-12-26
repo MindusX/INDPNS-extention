@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { redact, REDACTED } from '../core/security';
 import { Session } from '../services/session';
-import { assertSendable, confirm, PreviewProvider, requireTrust, showDocument, withProgress } from '../services/ui';
+import { lineDiff } from '../core/diff';
+import { Surface } from '../services/surface';
+import { assertSendable, PreviewProvider, requireTrust } from '../services/ui';
 
 type Mode = 'edit' | 'report' | 'file';
 const ACTIONS: Record<string, { mode: Mode; ask: string }> = {
@@ -24,7 +26,17 @@ export function extractCode(reply: string): string | undefined {
     return blocks.length === 1 ? blocks[0][1] : undefined;
 }
 
-export async function runCodeAction(name: string, session: Session, preview: PreviewProvider): Promise<void> {
+/** Création demandée explicitement par l'utilisateur : boîte d'enregistrement puis ouverture du vrai fichier. */
+async function createFile(content: string, near: vscode.Uri): Promise<void> {
+    requireTrust();
+    const target = await vscode.window.showSaveDialog({ defaultUri: near, saveLabel: 'Créer le fichier' });
+    if (!target) { return; }
+    if (target.toString() === near.toString()) { throw new Error('Choisissez un autre nom que le fichier source.'); }
+    await vscode.workspace.fs.writeFile(target, Buffer.from(content + '\n', 'utf8'));
+    await vscode.window.showTextDocument(target);
+}
+
+export async function runCodeAction(name: string, session: Session, preview: PreviewProvider, surface: Surface): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (!editor) { throw new Error('Ouvrez d’abord un fichier.'); }
     const doc = editor.document;
@@ -45,7 +57,7 @@ export async function runCodeAction(name: string, session: Session, preview: Pre
     const version = doc.version;
     const file = vscode.workspace.asRelativePath(doc.uri);
 
-    const reply = await withProgress('traitement en cours…', async signal => {
+    const reply = await surface.run(`${name === 'analyzeCode' ? 'Analyse' : 'Traitement'} de ${file}…`, async signal => {
         const model = await session.model();
         const format = spec.mode === 'report' ? 'Réponds en français, en Markdown.'
             : 'Réponds avec UN SEUL bloc de code ``` contenant le résultat complet qui remplace le code fourni, sans explication.';
@@ -56,20 +68,28 @@ export async function runCodeAction(name: string, session: Session, preview: Pre
         return session.client.chat([{ role: 'user', content }], { model: model.id, max_tokens: model.budget.outputTokens, temperature: 0.2, signal });
     });
 
-    if (spec.mode === 'report') { await showDocument(`# ${file}\n\n${reply.content}`); return; }
+    if (spec.mode === 'report') { surface.say(`**${file}**\n\n${reply.content}`); return; }
     const result = reply.finish_reason === 'length' ? undefined : extractCode(reply.content);
     if (result === undefined) {
-        await showDocument(`> Réponse coupée ou sans bloc de code unique : rien n’a été appliqué.\n\n${reply.content}`);
+        surface.say(`${reply.content}\n\n> Réponse coupée ou sans bloc de code unique : rien n’a été appliqué.`);
         return;
     }
-    if (spec.mode === 'file') { await showDocument(result, name === 'convert' ? 'plaintext' : doc.languageId); return; }
+    if (spec.mode === 'file') {
+        surface.say(`**${file}**\n\n${reply.content}`, [{ label: 'Créer le fichier…', run: () => createFile(result, doc.uri) }]);
+        return;
+    }
     if (result.includes(REDACTED)) { throw new Error('Application refusée : elle écraserait un secret masqué. Sélectionnez du code sans secret.'); }
     const replacement = original.endsWith('\n') && !result.endsWith('\n') ? result + '\n' : result;
     requireTrust();
-    await preview.diff(file.split('/').pop() ?? 'code', original, replacement);
-    if (!await confirm(`Appliquer la modification à ${file} ?`, 'Appliquer', 'La comparaison est ouverte dans l’éditeur.')) { return; }
+    if (replacement === original) { surface.say(`Aucun changement proposé pour ${file}.`); return; }
+    const ok = await surface.approve({
+        title: `Modifier ${file} ?`, ok: 'Appliquer', diff: lineDiff(original, replacement),
+        view: () => preview.diff(file.split('/').pop() ?? 'code', original, replacement),
+    });
+    if (!ok) { surface.note('Modification refusée : le fichier est inchangé.'); return; }
     if (doc.version !== version) { throw new Error('Le fichier a changé entre-temps : relancez la commande.'); }
     const edit = new vscode.WorkspaceEdit();
     edit.replace(doc.uri, range, replacement);
     if (!await vscode.workspace.applyEdit(edit)) { throw new Error('VS Code a refusé la modification.'); }
+    surface.note(`Modification appliquée à ${file} (non enregistrée : Ctrl+Z pour annuler).`);
 }

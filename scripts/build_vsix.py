@@ -38,7 +38,8 @@ types = {'.json': 'application/json', '.vsixmanifest': 'text/xml', '.md': 'text/
          '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml'}
 content = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' + \
     ''.join(f'<Default Extension="{e}" ContentType="{t}"/>' for e, t in types.items()) + '</Types>'
-target = root / f"{pkg['name']}-{pkg['version']}.vsix"
+(root / "releases").mkdir(exist_ok=True)
+target = root / "releases" / f"{pkg['name']}-{pkg['version']}.vsix"
 with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('[Content_Types].xml', content)
     z.writestr('extension.vsixmanifest', manifest)

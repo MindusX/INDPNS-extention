@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import { git } from '../core/process';
 import { isSensitivePath, redact } from '../core/security';
 import { Session } from '../services/session';
-import { confirm, requireTrust, showDocument, withProgress, workspaceRoot } from '../services/ui';
+import { Surface } from '../services/surface';
+import { confirm, requireTrust, workspaceRoot } from '../services/ui';
 
 const SAFE = ['--no-ext-diff', '--no-textconv', '--relative'];
 const names = async (root: string, args: string[]) =>
@@ -17,8 +18,8 @@ export async function safeDiff(root: string, args: string[]): Promise<{ diff: st
     return { diff: redact(diff), files, excluded: all.filter(f => isSensitivePath(f)) };
 }
 
-async function ask(session: Session, instruction: string, data: string): Promise<string> {
-    return withProgress('analyse Git…', async signal => {
+async function ask(surface: Surface, session: Session, instruction: string, data: string): Promise<string> {
+    return surface.run('Analyse Git…', async signal => {
         const model = await session.model();
         const room = model.budget.inputChars - instruction.length - 200;
         const body = data.length > room ? data.slice(0, room) + '\n[tronqué : analyse partielle]' : data;
@@ -28,19 +29,22 @@ async function ask(session: Session, instruction: string, data: string): Promise
     });
 }
 
-export async function runGit(action: string, session: Session): Promise<void> {
+export async function runGit(action: string, session: Session, surface: Surface): Promise<void> {
     requireTrust();
     const root = workspaceRoot();
     await git(root, ['rev-parse', '--is-inside-work-tree']);
     const status = await git(root, ['status', '--short', '--branch']);
     const hasHead = await git(root, ['rev-parse', '--verify', 'HEAD']).then(() => true, () => false);
 
-    if (action === 'explain' || action === 'check') {
+    if (action === 'status') {
+        await surface.focus();
+        surface.say(`**Statut Git**\n\n\`\`\`\n${redact(status).trim()}\n\`\`\``);
+    } else if (action === 'explain' || action === 'check') {
         const d = await safeDiff(root, hasHead ? ['HEAD'] : ['--cached']);
         if (!d.diff) { throw new Error('Aucune modification suivie à analyser.'); }
-        const text = await ask(session, action === 'explain' ? 'Explique ces changements Git, fichier par fichier, en français.'
+        const text = await ask(surface, session, action === 'explain' ? 'Explique ces changements Git, fichier par fichier, en français.'
             : 'Avant commit : repère bugs, secrets, code de débogage, marqueurs de conflit et oublis. Réponds en français.', `${status}\n${d.diff}`);
-        await showDocument(text + (d.excluded.length ? `\n\n_Fichiers sensibles non transmis : ${d.excluded.join(', ')}_` : ''));
+        surface.say(text + (d.excluded.length ? `\n\n_Fichiers sensibles non transmis : ${d.excluded.join(', ')}_` : ''));
     } else if (action === 'commit') {
         let staged = await safeDiff(root, ['--cached']);
         if (!staged.files.length && !staged.excluded.length) {
@@ -57,23 +61,23 @@ export async function runGit(action: string, session: Session): Promise<void> {
         if (sensitive.length) {
             throw new Error(`Des fichiers sensibles sont indexés : ${sensitive.join(', ')}. Retirez-les (git restore --staged) avant de continuer.`);
         }
-        const proposal = await ask(session, 'Écris un message de commit conventionnel d’une seule ligne (72 caractères max) pour ce diff. Réponds uniquement par le message.', staged.diff);
+        const proposal = await ask(surface, session, 'Écris un message de commit conventionnel d’une seule ligne (72 caractères max) pour ce diff. Réponds uniquement par le message.', staged.diff);
         const message = await vscode.window.showInputBox({ title: 'Message de commit', value: proposal.split('\n')[0].replace(/^["'`]+|["'`]+$/g, '').slice(0, 100), ignoreFocusOut: true });
         if (!message?.trim()) { return; }
         if (!await confirm(`Créer le commit « ${message} » ?`, 'Commit', everything.join('\n') + '\n\nLes hooks Git du dépôt s’exécuteront. Aucun push.')) { return; }
         await git(root, ['commit', '-m', message]);
-        void vscode.window.showInformationMessage('Commit créé (non poussé).');
+        surface.note('Commit créé (non poussé).');
     } else if (action === 'conflicts') {
         const files = (await names(root, ['--diff-filter=U'])).filter(f => !isSensitivePath(f));
         if (!files.length) { throw new Error('Aucun conflit détecté.'); }
         const d = await safeDiff(root, ['--diff-filter=U']);
-        await showDocument(await ask(session, 'Explique ces conflits Git et propose une résolution pour chacun, en français. Ne prétends pas les avoir résolus.', d.diff));
+        surface.say(await ask(surface, session, 'Explique ces conflits Git et propose une résolution pour chacun, en français. Ne prétends pas les avoir résolus.', d.diff));
     } else {
         const branches = await git(root, ['branch', '-vv', '--no-color']);
         const log = hasHead ? await git(root, ['log', '--oneline', '-30']) : '';
         const instruction = action === 'pr'
             ? 'Rédige en français le titre et la description d’une pull request à partir de la branche courante et de ses commits. Indique toute hypothèse sur la branche de base.'
             : 'Analyse ces branches et ces commits, en français.';
-        await showDocument(await ask(session, instruction, redact(`${status}\n${branches}\n${log}`)));
+        surface.say(await ask(surface, session, instruction, redact(`${status}\n${branches}\n${log}`)));
     }
 }

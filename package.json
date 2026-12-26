@@ -2,7 +2,7 @@
   "name": "mindus-forge",
   "displayName": "Mindus Forge",
   "description": "Agent développeur IA : chat, modification de projet avec prévisualisation, assistant de code, Git et terminal, avec votre compte Mindus Forge.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "publisher": "mindusforge",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -45,25 +45,25 @@
     "commands": [
       {
         "command": "mindus-forge.openChat",
-        "title": "Ouvrir le chat",
+        "title": "Open Chat",
         "category": "Mindus Forge",
         "icon": "$(comment)"
       },
       {
         "command": "mindus-forge.newChat",
-        "title": "Nouvelle conversation",
+        "title": "New Conversation",
         "category": "Mindus Forge",
         "icon": "$(add)"
       },
       {
         "command": "mindus-forge.connect",
-        "title": "Connexion",
+        "title": "Connect Account",
         "category": "Mindus Forge",
         "icon": "$(sign-in)"
       },
       {
         "command": "mindus-forge.disconnect",
-        "title": "Déconnexion",
+        "title": "Disconnect Account",
         "category": "Mindus Forge"
       },
       {
@@ -74,7 +74,7 @@
       },
       {
         "command": "mindus-forge.selectModel",
-        "title": "Choisir le modèle",
+        "title": "Select Model",
         "category": "Mindus Forge"
       },
       {
@@ -130,12 +130,12 @@
       },
       {
         "command": "mindus-forge.explain",
-        "title": "Explain with Mindus Forge",
+        "title": "Explain Selection",
         "category": "Mindus Forge"
       },
       {
         "command": "mindus-forge.fix",
-        "title": "Fix with Mindus Forge",
+        "title": "Fix Selection",
         "category": "Mindus Forge"
       },
       {
@@ -243,6 +243,35 @@
         "command": "mindus-forge.privacy",
         "title": "Confidentialité",
         "category": "Mindus Forge"
+      },
+      {
+        "command": "mindus-forge.openAgent",
+        "title": "Open Agent",
+        "category": "Mindus Forge",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "mindus-forge.reviewChanges",
+        "title": "Review Changes",
+        "category": "Mindus Forge",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "mindus-forge.cancelGeneration",
+        "title": "Cancel Generation",
+        "category": "Mindus Forge",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "mindus-forge.showHistory",
+        "title": "Historique des conversations",
+        "category": "Mindus Forge",
+        "icon": "$(history)"
+      },
+      {
+        "command": "mindus-forge.gitStatus",
+        "title": "Git : statut",
+        "category": "Mindus Forge"
       }
     ],
     "viewsContainers": {
@@ -251,6 +280,11 @@
           "id": "mindusForge",
           "title": "Mindus Forge",
           "icon": "media/activity.svg"
+        },
+        {
+          "id": "mindusForgeTools",
+          "title": "Mindus Forge : outils",
+          "icon": "media/tools.svg"
         }
       ]
     },
@@ -259,8 +293,10 @@
         {
           "type": "webview",
           "id": "mindusForge.chat",
-          "name": "Mindus Chat"
-        },
+          "name": "Chat"
+        }
+      ],
+      "mindusForgeTools": [
         {
           "id": "mindusForge.tasks",
           "name": "AI Agent"
@@ -310,11 +346,6 @@
         }
       ],
       "view/title": [
-        {
-          "command": "mindus-forge.newChat",
-          "when": "view == mindusForge.chat",
-          "group": "navigation"
-        },
         {
           "command": "mindus-forge.stopTask",
           "when": "view == mindusForge.tasks",
@@ -410,14 +441,14 @@
     ],
     "keybindings": [
       {
-        "command": "mindus-forge.generateProject",
-        "key": "ctrl+shift+g",
-        "mac": "cmd+shift+g"
+        "command": "mindus-forge.openChat",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
       },
       {
-        "command": "mindus-forge.openChat",
-        "key": "ctrl+shift+m",
-        "mac": "cmd+shift+m"
+        "command": "mindus-forge.generateProject",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g"
       },
       {
         "command": "mindus-forge.complete",
@@ -492,7 +523,8 @@
     "watch": "tsc -watch -p ./",
     "test": "npm run compile && node --test test/*.test.js",
     "package": "npm run compile && python3 scripts/build_vsix.py",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "test:ui": "python3 test/ui_test.py"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

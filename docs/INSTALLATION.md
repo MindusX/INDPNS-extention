@@ -1,7 +1,7 @@
 # Installation et publication
 
 ## Installer le VSIX
-VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…** (ou `code --install-extension mindus-forge-2.0.0.vsix`).
+VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…** (ou `code --install-extension mindus-forge-2.1.0.vsix`).
 
 ## Connecter à Mindus Forge sur Render
 - Adresse par défaut : `https://forge.indpns.com`. `mindushub.onrender.com` redirige les lectures vers ce domaine : gardez le domaine officiel.
@@ -9,13 +9,13 @@ VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…**
 - Vérification : ouvrez `https://forge.indpns.com/api/v1/status` dans un navigateur. Un serveur Render en veille peut mettre une minute à répondre.
 
 ## Vérifier avant publication (obligatoire)
-1. `npm install && npm test` — compile avec les types officiels `@types/vscode`, ce qui n’a pas pu être fait hors ligne.
-2. Installez le VSIX et essayez : connexion, chat, une tâche agent sur un projet de test, restauration, correction d’une sélection, commit.
+1. `npm install && npm test` — compile avec les types officiels `@types/vscode`, ce qui n’a pas été fait ici.
+2. `code --install-extension releases/mindus-forge-2.1.0.vsix`, rechargez VS Code, puis essayez : connexion, chat, « qui es-tu ? » en mode Agent, une tâche sur un projet de test (approuver, refuser, voir le diff, restaurer), correction d’une sélection, thème clair, panneau étroit.
+3. Contrôlez qu’aucun onglet « Untitled » n’apparaît.
 
-## Publier sur le Marketplace
-1. Vérifiez que l’éditeur `mindusforge` vous appartient : https://marketplace.visualstudio.com/manage
-2. Vérifiez dans package.json le champ `repository` (il pointe vers MindusX/MindusAI ; mettez le dépôt de l’extension si différent).
-3. Suivez la documentation officielle « Publishing Extensions » (authentification puis `npx @vscode/vsce publish`).
+## Mettre à jour le Marketplace
+La 2.0.0 est déjà publiée sous `mindusforge.mindus-forge`. Sur https://marketplace.visualstudio.com/manage, menu `…` de l’extension → **Update**, puis envoyez le VSIX 2.1.0. Rien n’est publié automatiquement.
+Le fichier `.github/workflows/ci.yml` lance les tests sous Linux, Windows et macOS à chaque envoi sur GitHub.
 
 ## Appliquer le correctif serveur (recherche web, facultatif)
 Dans MindusX/MindusAI :

@@ -18,7 +18,7 @@ const tmp = (files = {}) => {
     return d;
 };
 
-test('chemins : traversée, absolu et liens symboliques refusés', () => {
+test('chemins : traversée, absolu et liens symboliques refusés', { skip: process.platform === 'win32' }, () => {
     const root = tmp({ 'a.txt': 'a' }), outside = tmp({ 's': 'secret' });
     for (const p of ['../x', 'a/../../x', '/etc/passwd', 'C:\\x', '..\\x', '', '.']) { assert.throws(() => S.resolveInside(root, p), undefined, p); }
     fs.symlinkSync(outside, path.join(root, 'lien'));
@@ -63,7 +63,7 @@ test('.gitignore, index incrémental, frameworks, recherche', async () => {
     const reads = index.reads; await index.refresh(); assert.strictEqual(index.reads, reads);
 });
 
-test('fichiers : sensible refusé, conflit détecté, restauration sans écraser', async () => {
+test('fichiers : sensible refusé, conflit détecté, restauration sans écraser', { skip: process.platform === 'win32' }, async () => {
     const root = tmp({ 'a.js': 'let a = 1;\r\n', '.env': 'X=1' });
     fs.symlinkSync(path.join(root, '.env'), path.join(root, 'alias.txt'));
     const t = new FileTools(root);

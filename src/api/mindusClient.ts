@@ -95,13 +95,21 @@ export class MindusClient {
         return json.data as T;
     }
 
+    /** Une seule reprise, et seulement pour les lectures (aucun risque de double débit). */
+    private get<T>(route: string): Promise<T> {
+        return this.request<T>('GET', route).catch(e => {
+            if (e instanceof ApiError && e.code === 'NETWORK') { return this.request<T>('GET', route); }
+            throw e;
+        });
+    }
+
     status() { return this.request<{ status: string }>('GET', '/status', undefined, { auth: false }); }
-    me() { return this.request<Profile>('GET', '/me'); }
-    credits() { return this.request<Credits>('GET', '/credits'); }
-    usage(days = 30) { return this.request<Usage>('GET', `/usage?days=${days}`); }
+    me() { return this.get<Profile>('/me'); }
+    credits() { return this.get<Credits>('/credits'); }
+    usage(days = 30) { return this.get<Usage>(`/usage?days=${days}`); }
 
     async models(): Promise<{ models: Model[]; default_id: string }> {
-        const d = await this.request<{ models: Model[]; default_id: string }>('GET', '/models');
+        const d = await this.get<{ models: Model[]; default_id: string }>('/models');
         if (!Array.isArray(d.models)) { throw new ApiError('Catalogue de modèles invalide.', 200, 'BAD_RESPONSE'); }
         return { models: d.models.filter(m => m && typeof m.id === 'string'), default_id: String(d.default_id ?? '') };
     }
@@ -129,10 +137,10 @@ export class MindusClient {
     }
 
     async listSessions(offset = 0, limit = 20) {
-        return this.request<{ sessions: Session[] }>('GET', `/chat/sessions?limit=${limit}&offset=${offset}`);
+        return this.get<{ sessions: Session[] }>(`/chat/sessions?limit=${limit}&offset=${offset}`);
     }
     createSession(title?: string) { return this.request<Session>('POST', '/chat/sessions', title ? { title } : {}); }
-    getSession(id: string) { return this.request<SessionDetail>('GET', `/chat/sessions/${encodeURIComponent(id)}?limit=200`); }
+    getSession(id: string) { return this.get<SessionDetail>(`/chat/sessions/${encodeURIComponent(id)}?limit=200`); }
     renameSession(id: string, title: string) { return this.request<Session>('PATCH', `/chat/sessions/${encodeURIComponent(id)}`, { title }); }
     deleteSession(id: string) { return this.request<unknown>('DELETE', `/chat/sessions/${encodeURIComponent(id)}`); }
 

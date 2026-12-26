@@ -5,23 +5,36 @@ Agent développeur IA connecté à votre compte Mindus Forge : chat, agent multi
 ## Démarrage
 
 1. Sur Mindus Forge, page **/api-keys**, créez une clé avec les droits **read** et **write**.
-2. Dans VS Code : palette → **Mindus Forge: Connexion**, puis collez la clé (elle va dans le stockage sécurisé).
-3. Ouvrez l’icône Mindus Forge dans la barre latérale.
+2. Ouvrez l’icône Mindus Forge dans la barre latérale, puis **Connecter mon compte** (ou palette → **Mindus Forge: Connect Account**). La clé est conservée dans le stockage sécurisé.
+3. Écrivez votre message. **Entrée** envoie, **Maj+Entrée** ajoute une ligne, **Échap** annule.
 
-## Fonctions
+Vous pouvez faire glisser la vue Chat vers la barre latérale secondaire (à droite) pour garder l’explorateur ouvert.
 
-| Section | Ce qu’elle fait |
+## Le panneau de conversation
+
+- Markdown, code coloré avec **Copier** / **Insérer**, tableaux et liens.
+- Historique : rouvrir, renommer, supprimer (avec confirmation).
+- Contexte : fichier actif ou sélection, et jusqu’à 5 fichiers du projet.
+- Modèle : liste réelle de votre compte, avec disponibilité et limites (info-bulle).
+- Modes **Chat** et **Agent**.
+
+Les réponses, plans et rapports s’affichent dans ce panneau : l’extension ne crée aucun document « Untitled ».
+
+## Agent
+
+Chaque tâche apparaît sous forme de carte : statut (Analyse, Plan préparé, En cours, Approbation nécessaire, Réussi, Échec, Annulé), plan, progression, fichiers modifiés (+/−) et commandes avec leur code de sortie. Les modifications et les commandes demandent votre **Approbation** ; **Voir le diff** ouvre la comparaison native. **Restaurer** annule les fichiers d’une tâche.
+
+## Autres fonctions
+
+| Fonction | Ce qu’elle fait |
 |---|---|
-| Mindus Chat | Conversations enregistrées sur votre compte ; « Fichier actif » joint le fichier ou la sélection ; « Agent » lance une tâche |
-| AI Agent | Plan à approuver, modifications comparées avant écriture, commandes confirmées, historique, reprise, restauration |
-| Project Explorer | Fichiers, frameworks détectés, recherche de fonctions et classes |
-| Code Assistant | Expliquer, corriger, refactoriser, optimiser, documenter, revoir, tests, conversion (menu clic droit) |
-| Git Assistant | Explication, vérification, message et commit confirmé, conflits, branches, pull request. Jamais de push ni de merge |
-| Terminal / Exécution | Commandes proposées puis confirmées ; lancement local des tests |
-| Web Research | Disponible après le correctif serveur `backend-patch/` |
-| Account & Usage | Abonnement, crédits, consommation, choix du modèle |
+| Assistant de code (clic droit) | Expliquer, corriger, refactoriser, optimiser, documenter, revoir, tests, conversion |
+| Git | Statut, explication, vérification, commit confirmé, conflits, branches, pull request. Jamais de push ni de merge |
+| Terminal | Commandes proposées puis confirmées ; lancement local des tests |
+| Recherche web | Disponible après le correctif serveur `backend-patch/` |
+| Icône « outils » | Tâches, explorateur de projet, assistants, historique, compte et crédits |
 
-Complétion : **Alt+\\** (ou `mindus-forge.completion.mode: auto`). Raccourcis : `Ctrl+Shift+G` générer un projet, `Ctrl+Shift+M` chat (ils remplacent les raccourcis VS Code Git et Problèmes).
+Raccourcis (modifiables) : `Ctrl+Alt+M` chat, `Ctrl+Alt+G` générer un projet, `Alt+\` suggestion de code.
 
 ## Limites connues
 
@@ -41,5 +54,6 @@ Palette → **Mindus Forge: Confidentialité**. Les `.env`, clés et certificats
 ```bash
 npm install
 npm test
-npm run package   # crée le .vsix
+npm run test:ui   # nécessite Python + Playwright
+npm run package   # crée releases/mindus-forge-<version>.vsix
 ```

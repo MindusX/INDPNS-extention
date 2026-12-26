@@ -9,7 +9,7 @@ import { CompletionProvider } from './providers/completionProvider';
 import { accountNodes, assistantNodes, HistorySource, Node, projectNodes, taskNodes, Tree } from './providers/trees';
 import { AgentService } from './services/agentService';
 import { Session } from './services/session';
-import { confirm, PREVIEW_SCHEME, PreviewProvider, showDocument, showError, withProgress, workspaceRoot } from './services/ui';
+import { PREVIEW_SCHEME, PreviewProvider, showError, workspaceRoot } from './services/ui';
 
 export const PRIVACY = `# Mindus Forge : données transmises
 
@@ -28,6 +28,7 @@ export function activate(context: vscode.ExtensionContext) {
     const session = new Session(context);
     const agent = new AgentService(context, session, preview, output);
     const chat = new ChatViewProvider(context, session, agent);
+    agent.attach(chat);
     const history = new HistorySource(session);
 
     const trees = {
@@ -52,21 +53,21 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand(`mindus-forge.${name}`, async (...args: any[]) => {
             try { await fn(...args); } catch (e) { output.appendLine(redact(`[${name}] ${(e as Error).message}`)); showError(e); }
         }));
-    const focusChat = () => vscode.commands.executeCommand(`${ChatViewProvider.id}.focus`);
-    const startTask = async (goal: string) => { await focusChat(); await agent.start(goal); };
+    const startTask = (goal: string) => chat.startAgent(goal);
 
-    register('openChat', focusChat);
-    register('newChat', async () => { await focusChat(); await chat.open(undefined); });
-    register('openConversation', async (id: string) => { await focusChat(); await chat.open(id); });
-    register('renameConversation', async (node: Node) => {
-        const title = await vscode.window.showInputBox({ prompt: 'Nouveau titre', value: String(node.label) });
-        if (title?.trim()) { await session.client.renameSession(node.ref!, title.trim().slice(0, 255)); trees.history.refresh(); }
-    });
-    register('deleteConversation', async (node: Node) => {
-        if (!await confirm(`Supprimer « ${node.label} » ?`, 'Supprimer', 'Elle sera aussi supprimée de votre compte en ligne. Action irréversible.')) { return; }
-        await session.client.deleteSession(node.ref!);
-        await chat.open(undefined);
-        trees.history.refresh();
+    register('openChat', () => chat.focus());
+    register('openAgent', async () => { await chat.focus(); chat.setMode('agent'); });
+    register('newChat', async () => { await chat.focus(); await chat.newConversation(); });
+    register('openConversation', async (id: string) => { await chat.focus(); await chat.open(id); });
+    register('showHistory', async () => { await chat.focus(); await chat.showHistory(); });
+    register('renameConversation', (node: Node) => chat.rename(node.ref!));
+    register('deleteConversation', (node: Node) => chat.remove(node.ref!));
+    register('cancelGeneration', () => chat.cancel());
+    register('reviewChanges', async () => {
+        const task = agent.tasks.find(t => t.changes.length);
+        if (!task) { await runGit('explain', session, chat); return; }
+        await chat.focus();
+        chat.taskChanged(task);
     });
     register('moreHistory', () => { history.loadMore(); trees.history.refresh(); });
     register('connect', () => session.connect());
@@ -82,21 +83,18 @@ export function activate(context: vscode.ExtensionContext) {
         const goal = await vscode.window.showInputBox({ prompt: 'Que doit faire l’agent ?', ignoreFocusOut: true });
         if (goal) { await startTask(goal); }
     });
-    register('stopTask', () => agent.stop());
-    register('resumeTask', (n: Node) => agent.resume(n.ref!));
+    register('stopTask', () => chat.cancel());
+    register('resumeTask', async (n: Node) => { await chat.focus(); await agent.resume(n.ref!); });
     register('undoTask', (n: Node) => agent.undo(n.ref!));
     register('deleteTask', (n: Node) => agent.remove(n.ref!));
-    register('showTaskDiff', async (id: string, file: string) => {
-        const changes = agent.tasks.find(t => t.id === id)?.changes.filter(c => c.path === file) ?? [];
-        if (changes.length) { await preview.diff(file, changes[0].before ?? '', changes[changes.length - 1].after ?? ''); }
-    });
+    register('showTaskDiff', (id: string, file: string) => agent.showDiff(id, file));
 
-    for (const name of CODE_ACTIONS) { register(name, () => runCodeAction(name, session, preview)); }
+    for (const name of CODE_ACTIONS) { register(name, () => runCodeAction(name, session, preview, chat)); }
     register('complete', () => vscode.commands.executeCommand('editor.action.inlineSuggest.trigger'));
-    register('runTests', () => runTests(session, output));
-    register('terminal', () => terminalAssistant(session, output));
-    for (const [cmd, action] of Object.entries({ gitExplain: 'explain', gitCheck: 'check', gitCommit: 'commit', gitConflicts: 'conflicts', gitBranches: 'branches', gitPr: 'pr' })) {
-        register(cmd, () => runGit(action, session));
+    register('runTests', () => runTests(session, output, chat));
+    register('terminal', () => terminalAssistant(session, output, chat));
+    for (const [cmd, action] of Object.entries({ gitStatus: 'status', gitExplain: 'explain', gitCheck: 'check', gitCommit: 'commit', gitConflicts: 'conflicts', gitBranches: 'branches', gitPr: 'pr' })) {
+        register(cmd, () => runGit(action, session, chat));
     }
 
     register('searchProject', async () => {
@@ -115,12 +113,12 @@ export function activate(context: vscode.ExtensionContext) {
         }
         const query = await vscode.window.showInputBox({ prompt: 'Rechercher sur le web' });
         if (!query) { return; }
-        const r = await withProgress('recherche…', signal => session.client.research(redact(query), signal));
-        await showDocument(`# ${query}\n\n` + (r.results.length
+        const r = await chat.run('Recherche web…', signal => session.client.research(redact(query), signal));
+        chat.say(`**Recherche : ${query}**\n\n` + (r.results.length
             ? r.results.map((x, i) => `${i + 1}. [${x.title}](${x.url})\n   ${x.snippet ?? ''}`).join('\n\n') : 'Aucun résultat.'));
     });
     register('settings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:mindusforge.mindus-forge'));
-    register('privacy', () => showDocument(PRIVACY));
+    register('privacy', async () => { await chat.focus(); chat.say(PRIVACY); });
 
     void (async () => {
         await session.migrate();

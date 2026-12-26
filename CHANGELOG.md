@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.0
+### Corrigé
+- Les plans, réponses, rapports et analyses n’ouvrent plus d’onglets « Untitled » : tout s’affiche dans le chat.
+- Une question simple posée en mode Agent reçoit une réponse directe, sans plan à approuver.
+- La vue Chat n’est plus écrasée par les cinq autres vues, placées sous une seconde icône « Mindus Forge : outils ».
+- Le dépôt compile à nouveau : l’ancien fichier `src/webview/chatPanel.ts`, inutilisé, est supprimé.
+### Ajouté
+- Nouveau panneau : historique, Markdown sécurisé, coloration syntaxique, copie, pièces jointes, sélecteur de modèle, annulation.
+- Cartes de tâche de l’agent et cartes d’approbation avec diff, lignes ajoutées et supprimées.
+- Commandes Open Agent, Review Changes, Cancel Generation, historique, Git : statut.
+- Brouillon conservé quand la vue est masquée ; une nouvelle tentative pour les lectures en cas de coupure réseau.
+### Modifié
+- Raccourcis : `Ctrl+Alt+M` (au lieu de `Ctrl+Shift+M`) et `Ctrl+Alt+G` (au lieu de `Ctrl+Shift+G`), pour ne plus masquer ceux de VS Code.
+- Certains titres de commandes sont en anglais ; leurs identifiants ne changent pas.
+- Les approbations se font dans le chat au lieu de fenêtres surgissantes (sauf suppression, restauration et commit).
+
 ## 2.0.0
 ### Corrigé
 - Chat et analyse : utilisaient des routes à session navigateur qui refusent les clés API.

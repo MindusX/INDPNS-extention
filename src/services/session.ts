@@ -103,6 +103,14 @@ export class Session {
         return { id: m.id, budget: budgetFor(m) };
     }
 
+    async select(id: string): Promise<void> {
+        if (id && !this.models.some(m => m.id === id && m.is_available && m.api_limits?.chat_enabled !== false)) {
+            throw new Error('Ce modèle n’est pas disponible pour votre compte.');
+        }
+        await this.context.globalState.update('model', id);
+        this.changed.fire();
+    }
+
     async pickModel(): Promise<void> {
         await this.refresh(true);
         const items = [{ label: 'Automatique (gratuit)', id: '', description: 'jamais de modèle payant' },

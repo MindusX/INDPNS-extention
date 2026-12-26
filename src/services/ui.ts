@@ -4,6 +4,7 @@ import { isSensitivePath, redact } from '../core/security';
 
 export const PREVIEW_SCHEME = 'mindus-preview';
 
+/** Documents virtuels en lecture seule, utilisés uniquement pour les diffs demandés par l'utilisateur. */
 export class PreviewProvider implements vscode.TextDocumentContentProvider {
     private readonly docs = new Map<string, string>();
     private n = 0;
@@ -19,11 +20,6 @@ export class PreviewProvider implements vscode.TextDocumentContentProvider {
         if (this.docs.size > 40) { this.docs.clear(); }
         await vscode.commands.executeCommand('vscode.diff', make('avant', before), make('apres', after), `Mindus Forge : ${name}`, { preview: true });
     }
-}
-
-export async function showDocument(content: string, language = 'markdown'): Promise<void> {
-    const doc = await vscode.workspace.openTextDocument({ content, language });
-    await vscode.window.showTextDocument(doc, { preview: false, viewColumn: vscode.ViewColumn.Beside });
 }
 
 export function showError(e: unknown): void {
@@ -49,13 +45,4 @@ export function assertSendable(doc: vscode.TextDocument): void {
     if (doc.uri.scheme === 'file' && isSensitivePath(path.basename(path.dirname(doc.uri.fsPath)) + '/' + path.basename(doc.uri.fsPath))) {
         throw new Error('Ce fichier est sensible : il n’est jamais transmis à l’IA.');
     }
-}
-
-export async function withProgress<T>(title: string, task: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Mindus Forge : ${title}`, cancellable: true },
-        async (_p, token) => {
-            const controller = new AbortController();
-            const sub = token.onCancellationRequested(() => controller.abort());
-            try { return await task(controller.signal); } finally { sub.dispose(); }
-        });
 }

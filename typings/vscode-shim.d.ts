@@ -3,7 +3,7 @@ declare module 'vscode' {
     export interface Disposable { dispose(): any }
     export type Event<T> = (listener: (e: T) => any) => Disposable;
     export class EventEmitter<T> { event: Event<T>; fire(data: T): void; }
-    export class Uri { scheme: string; fsPath: string; path: string; toString(): string; static file(p: string): Uri; static from(c: { scheme: string; path: string }): Uri; static joinPath(u: Uri, ...p: string[]): Uri; }
+    export class Uri { scheme: string; fsPath: string; path: string; toString(): string; static file(p: string): Uri; static parse(p: string): Uri; static from(c: { scheme: string; path: string }): Uri; static joinPath(u: Uri, ...p: string[]): Uri; }
     export class Position { constructor(line: number, character: number); line: number; character: number; }
     export class Range { constructor(start: Position, end: Position); start: Position; end: Position; }
     export interface TextDocument { uri: Uri; languageId: string; version: number; isDirty: boolean; getText(range?: Range): string; positionAt(o: number): Position; }
@@ -40,6 +40,8 @@ declare module 'vscode' {
         function showInputBox(o: { title?: string; prompt?: string; placeHolder?: string; value?: string; password?: boolean; ignoreFocusOut?: boolean; validateInput?: (v: string) => string | undefined }): Thenable<string | undefined>;
         function showQuickPick(items: string[], o: { canPickMany: true; title?: string }): Thenable<string[] | undefined>;
         function showQuickPick<T extends QuickPickItem>(items: T[], o?: { title?: string; placeHolder?: string }): Thenable<T | undefined>;
+        function showTextDocument(u: Uri): Thenable<TextEditor>;
+        function showSaveDialog(o: { defaultUri?: Uri; saveLabel?: string }): Thenable<Uri | undefined>;
         function showTextDocument(d: TextDocument, o?: { preview?: boolean; viewColumn?: ViewColumn }): Thenable<TextEditor>;
         function withProgress<T>(o: { location: ProgressLocation; title?: string; cancellable?: boolean }, task: (p: unknown, t: CancellationToken) => Promise<T>): Thenable<T>;
         function createOutputChannel(name: string): OutputChannel;
@@ -60,5 +62,5 @@ declare module 'vscode' {
     }
     export namespace commands { function executeCommand<T = unknown>(c: string, ...a: unknown[]): Thenable<T>; function registerCommand(c: string, cb: (...a: any[]) => any): Disposable; }
     export namespace languages { function registerInlineCompletionItemProvider(s: { pattern: string }, p: InlineCompletionItemProvider): Disposable; }
-    export namespace env { const clipboard: { writeText(t: string): Thenable<void> }; }
+    export namespace env { const clipboard: { writeText(t: string): Thenable<void> }; function openExternal(u: Uri): Thenable<boolean>; }
 }

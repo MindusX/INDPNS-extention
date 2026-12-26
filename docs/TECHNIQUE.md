@@ -1,5 +1,20 @@
 # Documentation technique
 
+## Audit 2.0.0 → 2.1.0
+| Constat | Cause | Correction |
+|---|---|---|
+| Onglets « Untitled » | `showDocument()` pour les plans et rapports | fonction supprimée ; interface `Surface` |
+| Chat rudimentaire et écrasé | texte brut, six vues dans un conteneur | nouvelle webview ; deux conteneurs |
+| Activité de l’agent peu lisible | notifications et canal de sortie | cartes de tâche et d’approbation |
+| Plan demandé pour une salutation | protocole de l’agent | `finish` direct autorisé |
+| Compilation du dépôt en échec | `chatPanel.ts` V1 restant | supprimé (non référencé, remplacé par `chatViewProvider.ts`) |
+
+Toutes les commandes 2.0.0 gardent leur identifiant. Les clés (SecretStorage), tâches et conversations serveur sont conservées.
+
+## Affichage
+`services/surface.ts` : les services parlent au chat (`say`, `note`, `approve`, `taskChanged`, `run`). Seule l’action explicite « Créer le fichier… » ouvre un fichier, après enregistrement sur disque.
+Webview : CSP `default-src 'none'`, scripts avec nonce ; markdown-it (HTML désactivé, images désactivées), DOMPurify, highlight.js (copies dans `media/vendor/`, licences jointes). Les messages reçus sont validés par `parseMessage`.
+
 ## Audit de la V1
 | Appel V1 | Constat dans MindusX/MindusAI |
 |---|---|
@@ -37,5 +52,5 @@ Le modèle répond avec une action par requête (`<action name="…">`). L’ext
 | Génération serveur vers GitHub | /forge/generate non exposée à l’API |
 
 ## Tests
-`npm test` : unitaires et intégration avec un faux VS Code et un faux serveur.
+Voir `RAPPORT_TESTS.md`. `npm test` : unitaires et intégration avec un faux VS Code et un faux serveur. `npm run test:ui` : webview dans Chromium.
 `python3 test/contract_backend.py ../MindusAI` : client contre le code Flask réel (base, IA et recherche simulées).

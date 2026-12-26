@@ -55,7 +55,7 @@ test('activation : toutes les commandes et vues déclarées sont enregistrées',
     const pkg = require('../package.json');
     require('../out/extension').activate(mock.context());
     for (const c of pkg.contributes.commands) assert.ok(mock.state.commands[c.command], c.command);
-    const declared = pkg.contributes.views.mindusForge.map(v => v.id).sort();
+    const declared = Object.values(pkg.contributes.views).flat().map(v => v.id).sort();
     assert.deepStrictEqual([...mock.state.views, ...mock.state.trees.map(t => t[0])].sort(), declared);
     for (const [, provider] of mock.state.trees) await provider.getChildren();
     for (const c of ['generateProject', 'analyzeCode', 'openChat']) assert.ok(mock.state.commands['mindus-forge.' + c]);
@@ -92,14 +92,18 @@ test('complétion : manuelle par défaut, annulable, cache, fichier sensible', a
     assert.strictEqual(cleanCompletion('x [REDACTED_SECRET]'), '');
 });
 
-test('webview : messages validés, CSP stricte, aucun innerHTML', () => {
+test('webview : messages validés, CSP stricte, HTML assaini', () => {
     const { parseMessage } = require('../out/providers/chatViewProvider');
-    for (const bad of [null, 'x', {}, { type: 'exec', text: 'a' }, { type: 'send', text: 5 }, { type: 'send', text: 'a'.repeat(20001) }]) assert.strictEqual(parseMessage(bad), undefined);
-    assert.deepStrictEqual(parseMessage({ type: 'send', text: 'a', agent: 'oui' }), { type: 'send', text: 'a', agent: false, attach: false });
+    for (const bad of [null, 'x', {}, { type: 'exec', text: 'a' }, { type: 'send', text: 5 }, { type: 'send', text: 'a'.repeat(20001) },
+        { type: 'link', id: 'javascript:alert(1)' }, { type: 'link', id: 'command:x' }, { type: 'approve', id: 'a', ok: 'yes' }, { type: 'task', id: 'a', op: 'rm' }]) {
+        assert.strictEqual(parseMessage(bad), undefined);
+    }
+    assert.deepStrictEqual(parseMessage({ type: 'send', text: 'a', agent: 'oui' }), { type: 'send', text: 'a', agent: false, activeFile: false });
     const js = fs.readFileSync(path.join(__dirname, '../media/chat.js'), 'utf8');
-    assert.ok(!/innerHTML\s*=|insertAdjacentHTML|eval\(/.test(js));
+    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|\beval\(|new Function/.test(js));
+    assert.match(js, /html: false/); assert.match(js, /DOMPurify\.sanitize/);
     const host = fs.readFileSync(path.join(__dirname, '../out/providers/chatViewProvider.js'), 'utf8');
-    assert.match(host, /default-src 'none'/); assert.ok(!host.includes('unsafe-inline'));
+    assert.match(host, /default-src 'none'/); assert.ok(!/unsafe-inline|unsafe-eval/.test(host));
 });
 
 test('assistants : extraction de code, commandes, diff Git sans fichiers sensibles', async () => {
@@ -117,40 +121,162 @@ test('assistants : extraction de code, commandes, diff Git sans fichiers sensibl
     assert.ok(d.excluded.includes('.env')); assert.ok(!d.diff.includes('PASSWORD')); assert.ok(d.diff.includes('bonjour'));
 });
 
-test('chat : session serveur, contexte joint sans secret, fichier sensible refusé', async () => {
-    const { Session } = require('../out/services/session');
-    const { ChatViewProvider } = require('../out/providers/chatViewProvider');
+// ---- Conversation, agent et non-régression « Untitled » ----
+const os = require('os');
+const { Session } = require('../out/services/session');
+const { AgentService } = require('../out/services/agentService');
+const { ChatViewProvider } = require('../out/providers/chatViewProvider');
+
+/** Extension assemblée comme à l'activation ; decide() répond aux cartes d'approbation. */
+function setup(decide = () => true) {
     mock.state.config = { apiUrl: url }; mock.state.secrets.set('mindus-forge.apiKey', KEY);
+    Object.assign(mock.state, { opened: [], diffs: 0, executed: [], answers: [] });
+    const context = mock.context();
+    const session = new Session(context);
+    const agent = new AgentService(context, session, { diff: async () => { mock.state.diffs++; } }, { appendLine() {}, append() {}, show() {} });
+    const chat = new ChatViewProvider(context, session, agent);
+    agent.attach(chat);
+    const posted = [], cards = [];
+    chat.post = m => {
+        posted.push(JSON.parse(JSON.stringify(m)));
+        const a = m.type === 'item' && m.item.approval;
+        if (a && a.status === 'pending') { cards.push(a); const ok = decide(a, chat); if (ok !== undefined) setImmediate(() => chat.handle({ type: 'approve', id: m.item.id, ok })); }
+    };
+    const items = () => [...new Map(posted.filter(m => m.type === 'item').map(m => [m.item.id, m.item])).values()];
+    return { context, session, agent, chat, posted, cards, items };
+}
+const workspace = (files = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfa-'));
+    for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), c);
+    mock.vscode.workspace.workspaceFolders = [{ uri: mock.vscode.Uri.file(dir) }];
+    return dir;
+};
+const agentReplies = replies => { route = req => req.url.endsWith('/chat/completions') ? ok({ content: replies.shift(), model: 'm', finish_reason: 'stop' }) : account(req); };
+const doc = (file, text) => ({ selection: { isEmpty: true }, document: { uri: mock.vscode.Uri.file(file), languageId: 'javascript', version: 1,
+    getText: () => text, positionAt: n => n } });
+
+test('chat : réponse dans le panneau, secrets masqués, fichier sensible refusé, aucun éditeur ouvert', async () => {
+    workspace({ 'b.txt': 'contenu joint' });
+    const s = setup();
     route = req => req.method === 'POST' && req.url.endsWith('/chat/sessions') ? ok({ session_uuid: 'u1', title: 't' })
-        : req.url.endsWith('/u1/messages') ? ok({ content: 'salut', model: 'm', finish_reason: 'stop' }) : account(req);
-    const file = f => ({ selection: { isEmpty: true }, document: { uri: mock.vscode.Uri.file(f), getText: () => 'const t = "ghp_' + 'a'.repeat(30) + '";' } });
-    mock.vscode.window.activeTextEditor = file('/p/a.js');
-    const chat = new ChatViewProvider(mock.context(), new Session(mock.context()), { onDidLog: () => ({}), onDidChange: () => ({}), tasks: [], stop() {} });
-    const posted = []; chat.post = m => posted.push(m);
-    hits = []; await chat.handle({ type: 'send', text: 'bonjour', attach: true });
+        : req.url.endsWith('/u1/messages') ? ok({ content: 'salut **toi**', model: 'm', finish_reason: 'stop' }) : account(req);
+    mock.vscode.window.activeTextEditor = doc('/p/a.js', 'const t = "ghp_' + 'a'.repeat(30) + '";');
+    const chat = setup(); mock.state.answers = [['b.txt']];
+    await chat.chat.handle({ type: 'attach' });
+    hits = []; await chat.chat.handle({ type: 'send', text: 'bonjour', activeFile: true });
     const sent = hits.find(h => h.url.endsWith('/u1/messages')).body;
-    assert.ok(sent.includes('REDACTED') && !sent.includes('ghp_'));
-    assert.ok(posted.some(m => m.role === 'assistant' && m.content === 'salut'));
-    mock.vscode.window.activeTextEditor = file('/p/.env');
-    const other = new ChatViewProvider(mock.context(), new Session(mock.context()), { onDidLog: () => ({}), onDidChange: () => ({}), tasks: [], stop() {} });
-    const errors = []; other.post = m => errors.push(m);
-    hits = []; await other.handle({ type: 'send', text: 'x', attach: true });
-    assert.ok(errors.some(m => m.type === 'error')); assert.ok(!hits.some(h => h.url.includes('/chat/')));
+    assert.ok(sent.includes('REDACTED') && !sent.includes('ghp_') && sent.includes('contenu joint'));
+    assert.deepStrictEqual(chat.items().map(i => i.kind), ['user', 'assistant']);
+    assert.strictEqual(mock.state.opened.length, 0);
+    mock.vscode.window.activeTextEditor = doc('/p/.env', 'K=1');
+    const other = setup(); hits = []; await other.chat.handle({ type: 'send', text: 'x', activeFile: true });
+    assert.ok(other.items().some(i => i.kind === 'error' && i.actions.length === 1));
+    assert.ok(!hits.some(h => h.url.includes('/chat/')));
 });
 
-test('agent (service) : plan et fichier confirmés, génération réelle, restauration, dossier non approuvé', async () => {
-    const { Session } = require('../out/services/session');
-    const { AgentService } = require('../out/services/agentService');
-    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mfa-'));
-    mock.state.config = { apiUrl: url }; mock.state.secrets.set('mindus-forge.apiKey', KEY);
-    mock.vscode.workspace.workspaceFolders = [{ uri: mock.vscode.Uri.file(dir) }];
-    mock.vscode.workspace.openTextDocument = async () => ({}); mock.vscode.window.showTextDocument = async () => ({});
-    const replies = ['<action name="plan">p</action>', '<action name="write_file" path="app.py">\nprint(1)\n</action>', '<action name="finish">ok</action>'];
-    route = req => req.url.endsWith('/chat/completions') ? ok({ content: replies.shift(), model: 'm', finish_reason: 'stop' }) : account(req);
-    const agent = new AgentService(mock.context(), new Session(mock.context()), { diff: async () => {} }, { appendLine() {}, append() {}, show() {} });
-    mock.state.answers = ['Approuver', 'Créer'];
-    await agent.start('crée app.py');
-    assert.strictEqual(agent.tasks[0].status, 'done'); assert.strictEqual(fs.readFileSync(path.join(dir, 'app.py'), 'utf8'), 'print(1)\n');
-    mock.state.answers = ['Restaurer']; await agent.undo(agent.tasks[0].id); assert.ok(!fs.existsSync(path.join(dir, 'app.py')));
-    mock.vscode.workspace.isTrusted = false; await assert.rejects(agent.start('x'), /approuvé/); mock.vscode.workspace.isTrusted = true;
+test('chat : annulation sans réponse tardive ni doublon', async () => {
+    const s = setup();
+    route = req => req.method === 'POST' && req.url.endsWith('/chat/sessions') ? ok({ session_uuid: 'u2' })
+        : req.url.endsWith('/u2/messages') ? null : account(req);
+    const first = s.chat.handle({ type: 'send', text: 'long' });
+    await new Promise(r => setTimeout(r, 80));
+    hits = []; await s.chat.handle({ type: 'send', text: 'doublon' });
+    assert.strictEqual(hits.length, 0);
+    await s.chat.handle({ type: 'stop' }); await first;
+    assert.ok(s.items().some(i => i.kind === 'note' && /annulée/.test(i.text)));
+    assert.ok(!s.items().some(i => i.kind === 'assistant'));
+    assert.strictEqual(s.chat.busy, false);
+});
+
+test('agent : plan, diff, approbation et rapport dans le chat, AUCUN document ouvert', async () => {
+    const dir = workspace({ 'app.py': 'print(0)\n' });
+    const s = setup();
+    agentReplies(['<action name="plan">\n1. modifier app.py\n</action>', '<action name="edit_file" path="app.py">\n<<<<<<< SEARCH\nprint(0)\n=======\nprint(1)\n>>>>>>> REPLACE\n</action>', '<action name="finish">\nC’est fait.\n</action>']);
+    await s.chat.handle({ type: 'send', text: 'passe à 1', agent: true });
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'app.py'), 'utf8'), 'print(1)\n');
+    assert.deepStrictEqual(s.cards.map(c => c.title), ['Plan préparé', 'Modifier app.py ?']);
+    assert.strictEqual(s.cards[0].markdown, '1. modifier app.py');
+    assert.deepStrictEqual([s.cards[1].diff.added, s.cards[1].diff.removed], [1, 1]);
+    assert.strictEqual(mock.state.opened.length, 0); assert.strictEqual(mock.state.diffs, 0);
+    const card = s.items().find(i => i.kind === 'task').task;
+    assert.strictEqual(card.status, 'Réussi'); assert.deepStrictEqual(card.files, [{ path: 'app.py', added: 1, removed: 1 }]);
+    assert.ok(s.items().some(i => i.kind === 'assistant' && i.text === 'C’est fait.'));
+    assert.ok(s.posted.some(m => m.type === 'item' && m.item.task && m.item.task.status === 'Approbation nécessaire'));
+    await s.chat.handle({ type: 'task', id: card.id, op: 'diff', path: 'app.py' });
+    assert.strictEqual(mock.state.diffs, 1);
+    mock.state.answers = ['Restaurer']; await s.chat.handle({ type: 'task', id: card.id, op: 'undo' });
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'app.py'), 'utf8'), 'print(0)\n');
+});
+
+test('agent : refus, annulation pendant une approbation, question simple sans plan, dossier non approuvé', async () => {
+    const dir = workspace();
+    const refused = setup(a => a.ok !== 'Créer');
+    agentReplies(['<action name="plan">p</action>', '<action name="write_file" path="y">\nz\n</action>', '<action name="finish">rien</action>']);
+    await refused.chat.startAgent('crée y');
+    assert.ok(!fs.existsSync(path.join(dir, 'y')));
+    const cancelled = setup((a, chat) => { setImmediate(() => chat.cancel()); });
+    agentReplies(['<action name="plan">p</action>']);
+    await cancelled.chat.startAgent('x');
+    assert.strictEqual(cancelled.agent.tasks[0].status, 'cancelled');
+    const question = setup();
+    agentReplies(['<action name="finish">\nJe suis Mindus Forge.\n</action>']);
+    await question.chat.startAgent('salut, qui es-tu ?');
+    assert.strictEqual(question.cards.length, 0);
+    assert.ok(question.items().some(i => i.kind === 'assistant' && /Mindus Forge/.test(i.text)));
+    mock.vscode.workspace.isTrusted = false;
+    await question.chat.handle({ type: 'send', text: 'x', agent: true });
+    mock.vscode.workspace.isTrusted = true;
+    assert.ok(question.items().some(i => i.kind === 'error' && /approuvé/.test(i.text)));
+    assert.strictEqual(mock.state.opened.length, 0);
+});
+
+test('assistants : explication, confidentialité, Git et correction restent dans le chat', async () => {
+    const { runCodeAction } = require('../out/commands/code');
+    const { runGit } = require('../out/commands/git');
+    const dir = workspace({ 'a.js': 'let a' });
+    await require('../out/core/process').git(dir, ['init', '-q']);
+    const s = setup();
+    let content = 'Voici.';
+    route = req => req.url.endsWith('/chat/completions') ? ok({ content, model: 'm', finish_reason: 'stop' }) : account(req);
+    mock.vscode.window.activeTextEditor = doc(path.join(dir, 'a.js'), 'let a');
+    await runCodeAction('explain', s.session, {}, s.chat);
+    await runGit('status', s.session, s.chat);
+    content = '```js\nlet a = 1\n```';
+    await runCodeAction('fix', s.session, { diff: async () => {} }, s.chat);
+    assert.strictEqual(mock.state.edit, 'let a = 1');
+    assert.strictEqual(mock.state.opened.length, 0); assert.strictEqual(mock.state.diffs, 0);
+    assert.ok(s.items().some(i => i.kind === 'assistant' && i.text.includes('Voici.')));
+    // La création de fichier n’a lieu que sur clic explicite.
+    await runCodeAction('generateTests', s.session, {}, s.chat);
+    assert.strictEqual(mock.state.opened.length, 0);
+    const reply = s.items().filter(i => i.actions && i.actions.length).pop();
+    mock.state.answers = [mock.vscode.Uri.file(path.join(dir, 'a.test.js'))];
+    await s.chat.handle({ type: 'action', id: reply.actions[0].id });
+    assert.strictEqual(mock.state.opened.length, 1); assert.ok(fs.existsSync(path.join(dir, 'a.test.js')));
+});
+
+test('non-régression : aucun code source ne peut créer de document Untitled', () => {
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+    for (const f of walk(path.join(__dirname, '../src'))) assert.ok(!/openTextDocument|untitled:/.test(fs.readFileSync(f, 'utf8')), f);
+});
+
+test('diff et historique', async () => {
+    const { lineDiff } = require('../out/core/diff');
+    const d = lineDiff('a\nb\nc\n', 'a\nB\nc\nd\n');
+    assert.deepStrictEqual([d.added, d.removed], [2, 1]);
+    assert.deepStrictEqual(lineDiff(null, 'x\n').lines, [{ t: '+', s: 'x' }]);
+    const s = setup();
+    route = req => req.url.includes('/chat/sessions?') ? ok({ sessions: [{ session_uuid: 'u9', title: 'Ancienne', updated_at: '2026-12-01' }] })
+        : req.url.includes('/sessions/u9') ? ok({ session_uuid: 'u9', title: 'Ancienne', messages: [{ role: 'user', content: 'q\n\n--- Fichier joint ---\ncode' }] }) : account(req);
+    await s.chat.handle({ type: 'history' });
+    assert.strictEqual(s.posted.find(m => m.type === 'history').conversations[0].title, 'Ancienne');
+    await s.chat.handle({ type: 'open', id: 'u9' });
+    assert.strictEqual(s.posted.filter(m => m.type === 'reset').pop().items[0].text, 'q');
+});
+
+test('manifeste : icônes des conteneurs présentes, commandes déclarées une seule fois', () => {
+    const pkg = require('../package.json');
+    for (const c of pkg.contributes.viewsContainers.activitybar) assert.ok(fs.existsSync(path.join(__dirname, '..', c.icon)), c.icon);
+    const ids = pkg.contributes.commands.map(c => c.command);
+    assert.strictEqual(new Set(ids).size, ids.length);
 });
