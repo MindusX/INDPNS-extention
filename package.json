@@ -2,7 +2,7 @@
   "name": "mindus-forge",
   "displayName": "Mindus Forge",
   "description": "Agent développeur IA : chat, modification de projet avec prévisualisation, assistant de code, Git et terminal, avec votre compte Mindus Forge.",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "publisher": "mindusforge",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
