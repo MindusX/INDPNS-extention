@@ -1,5 +1,9 @@
 # Documentation technique
 
+## Navigation (2.2.0)
+Une seule webview. `providers/pages.ts` fournit les lignes des espaces à partir des mêmes données que les anciennes vues ; la webview ne renvoie qu’un identifiant, l’extension choisit la commande. `media/nav.js` gère le menu et les pages ; la conversation est masquée, jamais reconstruite. Les réglages s’ouvrent dans l’éditeur natif de VS Code.
+Limites : la recherche d’historique porte sur les titres des 100 dernières conversations ; il n’existe pas d’assistants personnalisés (ni dans l’extension, ni dans l’API).
+
 ## Audit 2.0.0 → 2.1.0
 | Constat | Cause | Correction |
 |---|---|---|
@@ -36,7 +40,7 @@ Webview : CSP `default-src 'none'`, scripts avec nonce ; markdown-it (HTML désa
 
 ## Modules
 - `src/core/` : logique sans VS Code (sécurité, index, fichiers, protocole et boucle de l’agent, processus, budget).
-- `src/api/` : client HTTP. `src/services/` : compte, agent, interface. `src/providers/` : chat, complétion, arbres. `src/commands/` : code, Git, terminal.
+- `src/api/` : client HTTP. `src/services/` : compte, agent, interface. `src/providers/` : chat, pages du menu, complétion. `src/commands/` : code, Git, terminal.
 
 ## Agent
 Le modèle répond avec une action par requête (`<action name="…">`). L’extension valide, confirme, exécute, vérifie sur disque, et rédige le rapport à partir de ce journal réel.

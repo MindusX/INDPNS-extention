@@ -57,7 +57,7 @@ test('activation : toutes les commandes et vues déclarées sont enregistrées',
     for (const c of pkg.contributes.commands) assert.ok(mock.state.commands[c.command], c.command);
     const declared = Object.values(pkg.contributes.views).flat().map(v => v.id).sort();
     assert.deepStrictEqual([...mock.state.views, ...mock.state.trees.map(t => t[0])].sort(), declared);
-    for (const [, provider] of mock.state.trees) await provider.getChildren();
+    assert.strictEqual(mock.state.trees.length, 0);
     for (const c of ['generateProject', 'analyzeCode', 'openChat']) assert.ok(mock.state.commands['mindus-forge.' + c]);
 });
 
@@ -268,8 +268,9 @@ test('diff et historique', async () => {
     const s = setup();
     route = req => req.url.includes('/chat/sessions?') ? ok({ sessions: [{ session_uuid: 'u9', title: 'Ancienne', updated_at: '2026-12-01' }] })
         : req.url.includes('/sessions/u9') ? ok({ session_uuid: 'u9', title: 'Ancienne', messages: [{ role: 'user', content: 'q\n\n--- Fichier joint ---\ncode' }] }) : account(req);
-    await s.chat.handle({ type: 'history' });
-    assert.strictEqual(s.posted.find(m => m.type === 'history').conversations[0].title, 'Ancienne');
+    await s.session.refresh();
+    await s.chat.handle({ type: 'nav', page: 'history' });
+    assert.strictEqual(s.posted.find(m => m.type === 'page' && m.conversations).conversations[0].title, 'Ancienne');
     await s.chat.handle({ type: 'open', id: 'u9' });
     assert.strictEqual(s.posted.filter(m => m.type === 'reset').pop().items[0].text, 'q');
 });
@@ -279,4 +280,52 @@ test('manifeste : icônes des conteneurs présentes, commandes déclarées une s
     for (const c of pkg.contributes.viewsContainers.activitybar) assert.ok(fs.existsSync(path.join(__dirname, '..', c.icon)), c.icon);
     const ids = pkg.contributes.commands.map(c => c.command);
     assert.strictEqual(new Set(ids).size, ids.length);
+});
+
+const pkg2 = require('../package.json');
+test('menu : une seule vue, chaque espace a son contenu réel, la conversation reste intacte', async () => {
+    assert.deepStrictEqual(Object.values(pkg2.contributes.views).flat().map(v => v.id), ['mindusForge.chat']);
+    workspace({ 'package.json': '{"dependencies":{"express":"1"}}', 'server.js': 'function demarrer() {}' });
+    const s = setup();
+    await s.session.refresh();
+    s.chat.say('message conservé');
+    const before = JSON.stringify(s.context.workspaceState.get('timeline'));
+    const open = async page => { await s.chat.handle({ type: 'nav', page }); return s.posted.filter(m => m.type === 'page' && m.page === page).pop(); };
+    const flat = rows => rows.flatMap(r => [r, ...flat(r.children || [])]);
+    const project = flat((await open('project')).rows);
+    assert.ok(project.some(r => /Express/.test(r.description || '')) && project.some(r => r.label === 'server.js'));
+    await s.chat.handle({ type: 'search', text: 'demarrer' });
+    assert.strictEqual(s.posted.filter(m => m.type === 'search').pop().rows[0].label, 'server.js');
+    const assistants = flat((await open('assistants')).rows);
+    for (const label of ['Expliquer', 'Générer un projet…', 'Lancer les tests (local, confirmé)', 'Préparer une pull request']) assert.ok(assistants.some(r => r.label === label), label);
+    assert.ok(flat((await open('account')).rows).some(r => r.label === 'Crédits'));
+    const settings = flat((await open('settings')).rows);
+    assert.ok(settings.some(r => r.label === 'Serveur' && r.description === url));
+    mock.state.executed = [];
+    await s.chat.handle({ type: 'node', id: settings.find(r => r.label === 'Confidentialité').id });
+    await s.chat.handle({ type: 'node', id: 'inconnu' });
+    assert.deepStrictEqual(mock.state.executed, ['mindus-forge.privacy']);
+    assert.ok(Array.isArray((await open('agent')).tasks));
+    assert.ok(!JSON.stringify(s.posted).includes(KEY));
+    assert.strictEqual(JSON.stringify(s.context.workspaceState.get('timeline')), before);
+    for (const bad of [{ type: 'nav', page: 'x' }, { type: 'node' }, { type: 'search', text: 4 }]) {
+        assert.strictEqual(require('../out/providers/chatViewProvider').parseMessage(bad), undefined);
+    }
+});
+
+test('menu : tâche visible dans AI Agent, approbation et erreur ramènent au chat', async () => {
+    workspace();
+    const s = setup(() => undefined);
+    agentReplies(['<action name="plan">p</action>', '<action name="finish">ok</action>']);
+    await s.chat.handle({ type: 'nav', page: 'agent' });
+    const run = s.chat.startAgent('tâche');
+    while (!s.cards.length) await new Promise(r => setTimeout(r, 10));
+    assert.ok(s.posted.some(m => m.type === 'nav' && m.page === 'chat'));
+    await s.chat.handle({ type: 'nav', page: 'agent' });
+    const page = s.posted.filter(m => m.page === 'agent' && m.tasks).pop();
+    assert.ok(page.approval && page.tasks[0].goal === 'tâche');
+    s.chat.cancel(); await run;
+    mock.state.answers = ['Supprimer'];
+    await s.chat.handle({ type: 'task', id: page.tasks[0].id, op: 'delete' });
+    assert.strictEqual(s.agent.tasks.length, 0);
 });

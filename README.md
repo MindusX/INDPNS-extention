@@ -8,7 +8,11 @@ Agent développeur IA connecté à votre compte Mindus Forge : chat, agent multi
 2. Ouvrez l’icône Mindus Forge dans la barre latérale, puis **Connecter mon compte** (ou palette → **Mindus Forge: Connect Account**). La clé est conservée dans le stockage sécurisé.
 3. Écrivez votre message. **Entrée** envoie, **Maj+Entrée** ajoute une ligne, **Échap** annule.
 
-Vous pouvez faire glisser la vue Chat vers la barre latérale secondaire (à droite) pour garder l’explorateur ouvert.
+Vous pouvez faire glisser la vue vers la barre latérale secondaire (à droite) pour garder l’explorateur ouvert.
+
+## Navigation
+
+Le chat occupe toute la vue. Le bouton **Menu** (☰) ouvre, un à la fois et dans le même panneau : **AI Agent** (nouvelle tâche, progression, résultats), **Project Explorer** (fichiers, recherche, frameworks), **Assistants** (code, tests, recherche web, terminal, Git), **Conversation History** (recherche par titre, reprise, renommage, suppression), **Account & Usage** et **Settings**. La flèche **Retour** ou **Échap** ramène à la conversation, laissée en l’état.
 
 ## Le panneau de conversation
 
@@ -32,7 +36,6 @@ Chaque tâche apparaît sous forme de carte : statut (Analyse, Plan préparé, E
 | Git | Statut, explication, vérification, commit confirmé, conflits, branches, pull request. Jamais de push ni de merge |
 | Terminal | Commandes proposées puis confirmées ; lancement local des tests |
 | Recherche web | Disponible après le correctif serveur `backend-patch/` |
-| Icône « outils » | Tâches, explorateur de projet, assistants, historique, compte et crédits |
 
 Raccourcis (modifiables) : `Ctrl+Alt+M` chat, `Ctrl+Alt+G` générer un projet, `Alt+\` suggestion de code.
 

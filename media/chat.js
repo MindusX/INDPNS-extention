@@ -127,6 +127,7 @@
             if (t.state !== 'done') { op('Reprendre', 'resume'); }
             op('Relancer', 'rerun');
             if (t.files.length) { op('Restaurer', 'undo'); }
+            op('Supprimer', 'delete');
         }
         card.appendChild(row);
         return card;
@@ -201,26 +202,6 @@
         select.title = (state.models.find(m => m.id === state.model) || { info: 'Choix automatique d’un modèle gratuit' }).info;
     }
 
-    function history(data) {
-        const drawer = $('drawer');
-        drawer.replaceChildren(el('h3', '', 'Conversations'));
-        if (data.error) { drawer.appendChild(el('div', 'msg error', data.error)); }
-        else if (!data.conversations.length) { drawer.appendChild(el('p', 'muted', 'Aucune conversation enregistrée.')); }
-        for (const c of data.conversations) {
-            const row = el('div', 'row');
-            row.append(button(c.title, () => { drawer.hidden = true; send({ type: 'open', id: c.id }); }, 'link grow'), el('span', 'muted', c.date),
-                button('Renommer', () => send({ type: 'rename', id: c.id })), button('Supprimer', () => send({ type: 'delete', id: c.id })));
-            drawer.appendChild(row);
-        }
-        if (data.tasks.length) { drawer.appendChild(el('h3', '', 'Tâches de l’agent')); }
-        for (const t of data.tasks) {
-            const row = el('div', 'row');
-            row.append(button(t.title, () => { drawer.hidden = true; send({ type: 'showTask', id: t.id }); }, 'link grow'), el('span', 'muted', t.status));
-            drawer.appendChild(row);
-        }
-        drawer.hidden = false;
-    }
-
     function submit() {
         const text = $('input').value.trim();
         if (!text || busy) { return; }
@@ -239,11 +220,10 @@
     $('input').addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
     });
+    // Échap : ferme d'abord le menu ou la page (nav.js), sinon annule la génération.
     document.addEventListener('keydown', e => {
-        if (e.key !== 'Escape') { return; }
-        if (!$('drawer').hidden) { $('drawer').hidden = true; } else if (busy) { send({ type: 'stop' }); }
+        if (e.key === 'Escape' && !e.defaultPrevented && busy) { send({ type: 'stop' }); }
     });
-    $('history').addEventListener('click', () => { if ($('drawer').hidden) { send({ type: 'history' }); } else { $('drawer').hidden = true; } });
     for (const id of ['stop', 'new', 'connect', 'attach']) { $(id).addEventListener('click', () => send({ type: id })); }
     $('model').addEventListener('change', () => send({ type: 'model', id: $('model').value }));
     $('mode').addEventListener('change', chips);
@@ -251,11 +231,9 @@
     window.addEventListener('message', ({ data }) => {
         if (data.type === 'reset') {
             log.replaceChildren();
-            $('drawer').hidden = true;
             if (!data.items.length) { log.appendChild(welcome()); }
             data.items.forEach(upsert);
         } else if (data.type === 'item') { upsert(data.item); }
-        else if (data.type === 'history') { history(data); }
         else if (data.type === 'mode') { $('mode').value = data.mode; chips(); $('input').focus(); }
         else if (data.type === 'state') {
             state = data;
@@ -270,5 +248,6 @@
             chips();
         }
     });
+    window.mindus = { el, button, send, taskCard };
     send({ type: 'ready' });
 })();

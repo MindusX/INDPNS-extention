@@ -10,6 +10,7 @@ import { redact } from '../core/security';
 import { AgentService } from '../services/agentService';
 import { Session } from '../services/session';
 import { Action, ApprovalRequest, Surface } from '../services/surface';
+import { PageName, PAGES, Pages } from './pages';
 import { assertSendable, confirm, workspaceRoot } from '../services/ui';
 
 export const CONTEXT_MARK = '\n\n--- Fichier joint ---\n';
@@ -21,14 +22,15 @@ export interface Item {
     approval?: Omit<ApprovalRequest, 'view'> & { status: 'pending' | 'approved' | 'rejected'; viewId?: string };
 }
 
-const SIMPLE = ['ready', 'stop', 'new', 'connect', 'history', 'attach'] as const;
+const SIMPLE = ['ready', 'stop', 'new', 'connect', 'attach', 'newTask'] as const;
 export type Incoming =
     | { type: typeof SIMPLE[number] }
     | { type: 'send'; text: string; agent: boolean; activeFile: boolean }
-    | { type: 'copy' | 'insert'; text: string }
-    | { type: 'open' | 'rename' | 'delete' | 'action' | 'detach' | 'model' | 'link' | 'showTask'; id: string }
+    | { type: 'copy' | 'insert' | 'search'; text: string }
+    | { type: 'nav'; page: PageName | 'chat' }
+    | { type: 'open' | 'rename' | 'delete' | 'action' | 'detach' | 'model' | 'link' | 'showTask' | 'node'; id: string }
     | { type: 'approve'; id: string; ok: boolean }
-    | { type: 'task'; id: string; op: 'diff' | 'undo' | 'resume' | 'rerun'; path?: string };
+    | { type: 'task'; id: string; op: 'diff' | 'undo' | 'resume' | 'rerun' | 'delete'; path?: string };
 
 /** Validation stricte : tout message inattendu est ignoré. */
 export function parseMessage(m: unknown): Incoming | undefined {
@@ -42,7 +44,13 @@ export function parseMessage(m: unknown): Incoming | undefined {
             return str(o.text, 20_000) && o.text.trim() ? { type: 'send', text: o.text, agent: o.agent === true, activeFile: o.activeFile === true } : undefined;
         case 'copy': case 'insert':
             return str(o.text, 200_000) && o.text ? { type: o.type, text: o.text } : undefined;
-        case 'open': case 'rename': case 'delete': case 'action': case 'detach': case 'showTask':
+        case 'search':
+            return str(o.text, 200) ? { type: 'search', text: o.text } : undefined;
+        case 'nav': {
+            const page = (['chat', ...PAGES] as const).find(x => x === o.page);
+            return page ? { type: 'nav', page } : undefined;
+        }
+        case 'open': case 'rename': case 'delete': case 'action': case 'detach': case 'showTask': case 'node':
             return str(o.id, 1024) && o.id ? { type: o.type, id: o.id } : undefined;
         case 'model':
             return str(o.id, 200) ? { type: 'model', id: o.id } : undefined;
@@ -51,7 +59,7 @@ export function parseMessage(m: unknown): Incoming | undefined {
         case 'approve':
             return str(o.id, 64) && typeof o.ok === 'boolean' ? { type: 'approve', id: o.id, ok: o.ok } : undefined;
         case 'task': {
-            const op = (['diff', 'undo', 'resume', 'rerun'] as const).find(x => x === o.op);
+            const op = (['diff', 'undo', 'resume', 'rerun', 'delete'] as const).find(x => x === o.op);
             return str(o.id, 64) && op ? { type: 'task', id: o.id, op, path: str(o.path, 1024) ? o.path : undefined } : undefined;
         }
         default: return undefined;
@@ -74,19 +82,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
     private readonly labels: string[] = [];
     private lastEditor = vscode.window.activeTextEditor;
     private seq = 0;
+    private page: PageName | 'chat' = 'chat';
+    private readonly pages: Pages;
     private readonly changed = new vscode.EventEmitter<void>();
     /** Une conversation a été créée, renommée ou supprimée. */
     readonly onDidChange = this.changed.event;
 
     constructor(private readonly context: vscode.ExtensionContext, private readonly session: Session,
         private readonly agent: AgentService) {
+        this.pages = new Pages(session);
         // Restaure le fil ; les boutons liés à du code en mémoire ne survivent pas à un rechargement.
         this.items = context.workspaceState.get<Item[]>('timeline', []).filter(i => i.kind !== 'approval');
         this.title = context.workspaceState.get<string>('title', 'Nouvelle conversation');
         context.subscriptions.push(
             vscode.window.onDidChangeActiveTextEditor(e => { if (e) { this.lastEditor = e; this.postState(); } }),
-            session.onDidChange(() => this.postState()),
-            agent.onDidChange(() => { this.postTasks(); this.postState(); }));
+            session.onDidChange(() => { this.postState(); void this.refreshPage('account', 'settings', 'history'); }),
+            agent.onDidChange(() => { this.postTasks(); this.postState(); void this.refreshPage('agent'); }));
     }
 
     private get conversation(): string | undefined { return this.context.workspaceState.get<string>('conversation'); }
@@ -102,7 +113,41 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
         view.onDidDispose(() => { this.view = undefined; });
     }
 
-    async focus(): Promise<void> { await vscode.commands.executeCommand(`${ChatViewProvider.id}.focus`); }
+    /** Affiche la vue sur la conversation. */
+    async focus(): Promise<void> {
+        this.reveal('chat');
+        await vscode.commands.executeCommand(`${ChatViewProvider.id}.focus`);
+    }
+
+    private reveal(page: PageName | 'chat'): void {
+        this.page = page;
+        this.post({ type: 'nav', page });
+    }
+
+    /** Ouvre un espace du menu dans la même vue, sans toucher à la conversation. */
+    async show(page: PageName | 'chat'): Promise<void> {
+        this.reveal(page);
+        if (page !== 'chat') { await this.loadPage(page); }
+    }
+
+    /** Recharge la page affichée si elle fait partie de la liste. */
+    async refreshPage(...pages: PageName[]): Promise<void> {
+        if (this.page !== 'chat' && pages.includes(this.page)) { await this.loadPage(this.page); }
+    }
+
+    private async loadPage(page: PageName): Promise<void> {
+        try {
+            if (page === 'history') { await this.showHistory(); return; }
+            if (page === 'agent') {
+                this.post({ type: 'page', page, tasks: this.agent.tasks.map(t => this.taskModel(t)),
+                    approval: this.pending.size > 0 });
+                return;
+            }
+            this.post({ type: 'page', page, rows: await this.pages.rows(page) });
+        } catch (e) {
+            this.post({ type: 'page', page, error: redact((e as Error).message) });
+        }
+    }
 
     setMode(mode: 'chat' | 'agent'): void { this.post({ type: 'mode', mode }); }
 
@@ -183,6 +228,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
     note(text: string): void { this.add({ kind: 'note', text }); }
     private error(text: string, actions?: Action[]): void {
         this.add({ kind: 'error', text: redact(text), actions: this.register(actions) });
+        this.reveal('chat');
     }
 
     taskChanged(task: Task): void {
@@ -205,11 +251,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
                 this.post({ type: 'item', item });
                 resolve(ok);
                 this.postTasks();
+                void this.refreshPage('agent');
             };
             const onAbort = () => done(false);
             signal?.addEventListener('abort', onAbort);
             this.pending.set(item.id, done);
             this.postTasks();
+            void this.refreshPage('agent');
         });
     }
 
@@ -271,13 +319,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
     }
 
     async showHistory(): Promise<void> {
-        const tasks = this.agent.tasks.map(t => ({ id: t.id, title: t.goal.slice(0, 80), status: STATUS[t.status] ?? 'En cours' }));
+        if (this.page !== 'history') { this.reveal('history'); }
         let conversations: { id: string; title: string; date: string }[] = [], error = '';
         try {
-            const r = await this.session.client.listSessions(0, 100);
-            conversations = r.sessions.map(s => ({ id: s.session_uuid, title: s.title || 'Sans titre', date: s.updated_at?.slice(0, 10) ?? '' }));
+            if (this.session.profile) {
+                const r = await this.session.client.listSessions(0, 100);
+                conversations = r.sessions.map(s => ({ id: s.session_uuid, title: s.title || 'Sans titre', date: s.updated_at?.slice(0, 10) ?? '' }));
+            } else { error = 'Connectez votre compte pour retrouver vos conversations.'; }
         } catch (e) { error = `Synchronisation impossible : ${(e as Error).message}`; }
-        this.post({ type: 'history', conversations, tasks, error });
+        this.post({ type: 'page', page: 'history', conversations, error });
     }
 
     // ---- Messages de la vue ----
@@ -286,12 +336,21 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
         if (!m) { return; }
         try {
             switch (m.type) {
-                case 'ready': this.render(); break;
+                case 'ready': this.render(); await this.show(this.page); break;
+                case 'nav': await this.show(m.page); break;
+                case 'search': this.post({ type: 'search', query: m.text, rows: await this.pages.search(m.text) }); break;
+                case 'node': {
+                    const before = this.items.length;
+                    await this.pages.open(m.id);
+                    // Une réponse arrivée dans la conversation doit être visible.
+                    if (this.items.length > before) { this.reveal('chat'); } else { await this.refreshPage('account', 'settings'); }
+                    break;
+                }
+                case 'newTask': await vscode.commands.executeCommand('mindus-forge.newTask'); break;
                 case 'stop': this.cancel(); break;
-                case 'new': await this.newConversation(); break;
+                case 'new': await this.newConversation(); await this.show('chat'); break;
                 case 'connect': await this.session.connect(); break;
-                case 'history': await this.showHistory(); break;
-                case 'open': await this.open(m.id); break;
+                case 'open': await this.open(m.id); await this.show('chat'); break;
                 case 'rename': await this.rename(m.id); await this.showHistory(); break;
                 case 'delete': await this.remove(m.id); await this.showHistory(); break;
                 case 'model': await this.session.select(m.id); break;
@@ -309,7 +368,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
                 }
                 case 'showTask': {
                     const task = this.agent.tasks.find(t => t.id === m.id);
-                    if (task) { this.taskChanged(task); }
+                    if (task) { this.reveal('chat'); this.taskChanged(task); }
                     break;
                 }
                 case 'task': await this.taskAction(m.id, m.op, m.path); break;
@@ -324,9 +383,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
         this.postState();
     }
 
-    private async taskAction(id: string, op: 'diff' | 'undo' | 'resume' | 'rerun', path?: string): Promise<void> {
+    private async taskAction(id: string, op: 'diff' | 'undo' | 'resume' | 'rerun' | 'delete', path?: string): Promise<void> {
         if (op === 'diff' && path) { await this.agent.showDiff(id, path); }
         else if (op === 'undo') { await this.agent.undo(id); }
+        else if (op === 'delete') { await this.agent.remove(id); this.postTasks(); }
         else if (op === 'resume') { await this.agent.resume(id); }
         else if (op === 'rerun') {
             const task = this.agent.tasks.find(t => t.id === id);
@@ -415,12 +475,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
 <link rel="stylesheet" href="${uri('chat.css')}"></head>
 <body>
 <header>
-<img src="${uri('icon.png')}" alt="">
-<span id="title">Nouvelle conversation</span>
+<button class="icon" id="back" title="Retour au chat" aria-label="Retour au chat" hidden>${icon('M10 3 5 8l5 5')}</button>
+<img id="logo" src="${uri('icon.png')}" alt="Mindus Forge">
+<div id="heading"><strong id="pageTitle">Mindus Chat</strong><span id="title">Nouvelle conversation</span></div>
 <button class="icon" id="history" title="Historique" aria-label="Historique">${icon('M8 2a6 6 0 1 1-5.6 3.9M2 2v4h4M8 5v3.5l2.5 1.5')}</button>
 <button class="icon" id="new" title="Nouvelle conversation" aria-label="Nouvelle conversation">${icon('M8 3v10M3 8h10')}</button>
+<button class="icon" id="menuButton" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">${icon('M2.5 4h11M2.5 8h11M2.5 12h11')}</button>
 </header>
-<section id="drawer" hidden aria-label="Historique"></section>
+<nav id="menu" role="menu" aria-label="Fonctionnalités Mindus Forge" hidden></nav>
+<section id="page" hidden></section>
 <main id="log" aria-live="polite"></main>
 <div id="busy" hidden><span class="dots"><i></i><i></i><i></i></span><span id="busyLabel"></span></div>
 <footer>
@@ -436,7 +499,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, Surface {
 <button class="icon primary" id="stop" title="Annuler (Échap)" aria-label="Annuler la génération" hidden>${icon('M4 4h8v8H4z')}</button>
 </div></div>
 </footer>
-${script('vendor', 'markdown-it.min.js')}${script('vendor', 'purify.min.js')}${script('vendor', 'highlight.min.js')}${script('chat.js')}
+${script('vendor', 'markdown-it.min.js')}${script('vendor', 'purify.min.js')}${script('vendor', 'highlight.min.js')}${script('chat.js')}${script('nav.js')}
 </body></html>`;
     }
 }

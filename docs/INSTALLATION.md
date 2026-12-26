@@ -1,7 +1,7 @@
 # Installation et publication
 
 ## Installer le VSIX
-VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…** (ou `code --install-extension mindus-forge-2.1.0.vsix`).
+VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…** (ou `code --install-extension mindus-forge-2.2.0.vsix`).
 
 ## Connecter à Mindus Forge sur Render
 - Adresse par défaut : `https://forge.indpns.com`. `mindushub.onrender.com` redirige les lectures vers ce domaine : gardez le domaine officiel.
@@ -10,11 +10,11 @@ VS Code → Extensions → menu `…` → **Installer à partir d’un VSIX…**
 
 ## Vérifier avant publication (obligatoire)
 1. `npm install && npm test` — compile avec les types officiels `@types/vscode`, ce qui n’a pas été fait ici.
-2. `code --install-extension releases/mindus-forge-2.1.0.vsix`, rechargez VS Code, puis essayez : connexion, chat, « qui es-tu ? » en mode Agent, une tâche sur un projet de test (approuver, refuser, voir le diff, restaurer), correction d’une sélection, thème clair, panneau étroit.
+2. `code --install-extension releases/mindus-forge-2.2.0.vsix`, rechargez VS Code, puis essayez : connexion, chat, « qui es-tu ? » en mode Agent, une tâche sur un projet de test (approuver, refuser, voir le diff, restaurer), correction d’une sélection, thème clair, panneau étroit, chaque entrée du menu puis retour au chat.
 3. Contrôlez qu’aucun onglet « Untitled » n’apparaît.
 
 ## Mettre à jour le Marketplace
-La 2.0.0 est déjà publiée sous `mindusforge.mindus-forge`. Sur https://marketplace.visualstudio.com/manage, menu `…` de l’extension → **Update**, puis envoyez le VSIX 2.1.0. Rien n’est publié automatiquement.
+L’extension est déjà publiée sous `mindusforge.mindus-forge`. Sur https://marketplace.visualstudio.com/manage, menu `…` de l’extension → **Update**, puis envoyez le VSIX 2.2.0. Rien n’est publié automatiquement.
 Le fichier `.github/workflows/ci.yml` lance les tests sous Linux, Windows et macOS à chaque envoi sur GitHub.
 
 ## Appliquer le correctif serveur (recherche web, facultatif)

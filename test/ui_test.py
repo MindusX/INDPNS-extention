@@ -55,6 +55,13 @@ const x = 1; // commentaire
 [piège](javascript:alert(1))
 """
 checks = 0
+def until(page, expression):  # wait_for_function utilise eval, interdit par la CSP testée
+    for _ in range(100):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(expression)
+
 def check(ok, label):
     global checks
     assert ok, label
@@ -113,12 +120,71 @@ with sync_playwright() as pw:
         check(sent()[-1] == {'type': 'approve', 'id': 'ap', 'ok': True}, f'{name} : approuver')
         page.click('button >> text=Refuser')
         check(sent()[-1] == {'type': 'approve', 'id': 'ap', 'ok': False}, f'{name} : refuser')
-        post(dict(type='history', error='', tasks=[], conversations=[dict(id='c1', title='Une conversation au titre assez long', date='2026-12-25')]))
-        page.wait_for_selector('#drawer', state='visible')
-        page.click('button >> text=Renommer')
-        check(sent()[-1] == {'type': 'rename', 'id': 'c1'}, f'{name} : renommer')
-        page.click('button >> text=Supprimer')
-        check(sent()[-1] == {'type': 'delete', 'id': 'c1'}, f'{name} : supprimer')
+        # ---- Menu unique et espaces ----
+        post(dict(type='reset', items=[dict(id=f'm{i}', kind='user', text=f'message {i}') for i in range(30)]))
+        until(page, "document.querySelectorAll('#log .msg').length === 30")
+        page.fill('#input', 'brouillon')
+        page.evaluate("document.getElementById('log').scrollTop = 120")
+        check(page.is_hidden('#menu') and page.is_hidden('#page'), f'{name} : seul le chat au départ')
+        rows = [dict(label='Code Assistant', icon='code', open=True, children=[dict(id='r1', label='Expliquer', icon='question')]),
+                dict(label='Git Assistant', icon='git', children=[dict(id='r2', label='Statut', icon='info')]),
+                dict(label='Serveur', icon='edit', id='r3', description='https://forge.indpns.com')]
+        for target, title in (('agent', 'AI Agent'), ('project', 'Project Explorer'), ('assistants', 'Assistants'),
+                              ('history', 'Conversation History'), ('account', 'Account & Usage'), ('settings', 'Settings')):
+            page.click('#menuButton')
+            check(page.locator('#menu [role=menuitem]').count() == 6, f'{name} : six entrées')
+            if target == 'agent':
+                page.screenshot(path=str(shots / f'{name}-menu.png'), animations='disabled')
+            page.click(f'#menu [data-page={target}]')
+            check(page.is_hidden('#menu') and page.is_hidden('#log') and page.is_hidden('footer') and page.is_visible('#back')
+                  and page.inner_text('#pageTitle') == title and sent()[-1] == {'type': 'nav', 'page': target}, f'{name} : espace {title}')
+            data = dict(type='page', page=target)
+            if target == 'agent':
+                data.update(tasks=[dict(task, state='done', status='Réussi')], approval=False)
+            elif target == 'history':
+                data.update(error='', conversations=[dict(id='c1', title='Une conversation au titre assez long', date='2026-12-25'), dict(id='c2', title='Autre', date='2026-12-24')])
+            else:
+                data.update(rows=rows)
+            post(data)
+            until(page, "!document.getElementById('page').innerText.includes('Chargement')")
+            check(page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), f'{name} : {title} sans débordement')
+            if target in ('agent', 'assistants', 'history'):
+                page.screenshot(path=str(shots / f'{name}-{target}.png'))
+            if target == 'agent':
+                page.click('#page >> text=Nouvelle tâche…')
+                check(sent()[-1] == {'type': 'newTask'}, f'{name} : nouvelle tâche')
+            elif target == 'project':
+                page.fill('#page .search', 'save')
+                until(page, "window.sent.at(-1).type === 'search'")
+                post(dict(type='search', query='save', rows=[dict(id='r9', label='src/app.py', icon='file')]))
+                page.click('#results >> text=src/app.py')
+                check(sent()[-1] == {'type': 'node', 'id': 'r9'}, f'{name} : recherche dans le projet')
+            elif target == 'assistants':
+                page.click('#page >> text=Expliquer')
+                check(sent()[-1] == {'type': 'node', 'id': 'r1'}, f'{name} : assistant lancé')
+                page.click('#page summary >> text=Git Assistant')
+                page.click('#page >> text=Statut')
+                check(sent()[-1] == {'type': 'node', 'id': 'r2'}, f'{name} : groupe déplié')
+            elif target == 'history':
+                page.fill('#page .search', 'autre')
+                check(page.locator('#page .row').count() == 1, f'{name} : recherche dans l’historique')
+                page.click('#page >> text=Renommer')
+                check(sent()[-1] == {'type': 'rename', 'id': 'c2'}, f'{name} : renommer')
+                page.click('#page >> text=Supprimer')
+                check(sent()[-1] == {'type': 'delete', 'id': 'c2'}, f'{name} : supprimer')
+                page.click('#page button.link')
+                check(sent()[-1] == {'type': 'open', 'id': 'c2'}, f'{name} : reprendre')
+            page.click('#back')
+            check(page.is_visible('#log') and page.input_value('#input') == 'brouillon' and page.locator('#log .msg').count() == 30
+                  and page.evaluate("document.getElementById('log').scrollTop") == 120, f'{name} : retour, conversation intacte ({title})')
+        page.click('#menuButton'); page.keyboard.press('ArrowDown'); page.keyboard.press('Escape')
+        check(page.is_hidden('#menu') and page.is_visible('#log'), f'{name} : Échap ferme le menu')
+        page.click('#menuButton'); page.click('#log')
+        check(page.is_hidden('#menu'), f'{name} : clic extérieur ferme le menu')
+        post(dict(type='nav', page='settings')); post(dict(type='page', page='settings', rows=rows))
+        page.wait_for_selector('#page .item')
+        page.keyboard.press('Escape')
+        check(page.is_visible('#log'), f'{name} : Échap revient au chat')
         check(page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), f'{name} : aucun défilement horizontal')
         check(not errors, f'{name} : aucune erreur console/CSP {errors}')
         page.close()

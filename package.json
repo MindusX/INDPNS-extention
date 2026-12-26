@@ -2,7 +2,7 @@
   "name": "mindus-forge",
   "displayName": "Mindus Forge",
   "description": "Agent développeur IA : chat, modification de projet avec prévisualisation, assistant de code, Git et terminal, avec votre compte Mindus Forge.",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "publisher": "mindusforge",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -97,36 +97,6 @@
         "title": "Arrêter l’agent",
         "category": "Mindus Forge",
         "icon": "$(debug-stop)"
-      },
-      {
-        "command": "mindus-forge.resumeTask",
-        "title": "Reprendre la tâche",
-        "category": "Mindus Forge",
-        "icon": "$(debug-continue)"
-      },
-      {
-        "command": "mindus-forge.undoTask",
-        "title": "Restaurer les fichiers",
-        "category": "Mindus Forge",
-        "icon": "$(discard)"
-      },
-      {
-        "command": "mindus-forge.deleteTask",
-        "title": "Supprimer la tâche",
-        "category": "Mindus Forge",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "mindus-forge.renameConversation",
-        "title": "Renommer",
-        "category": "Mindus Forge",
-        "icon": "$(edit)"
-      },
-      {
-        "command": "mindus-forge.deleteConversation",
-        "title": "Supprimer",
-        "category": "Mindus Forge",
-        "icon": "$(trash)"
       },
       {
         "command": "mindus-forge.explain",
@@ -280,11 +250,6 @@
           "id": "mindusForge",
           "title": "Mindus Forge",
           "icon": "media/activity.svg"
-        },
-        {
-          "id": "mindusForgeTools",
-          "title": "Mindus Forge : outils",
-          "icon": "media/tools.svg"
         }
       ]
     },
@@ -293,97 +258,12 @@
         {
           "type": "webview",
           "id": "mindusForge.chat",
-          "name": "Chat"
-        }
-      ],
-      "mindusForgeTools": [
-        {
-          "id": "mindusForge.tasks",
-          "name": "AI Agent"
-        },
-        {
-          "id": "mindusForge.project",
-          "name": "Project Explorer",
-          "visibility": "collapsed"
-        },
-        {
-          "id": "mindusForge.assistants",
-          "name": "Assistants"
-        },
-        {
-          "id": "mindusForge.history",
-          "name": "Conversation History",
-          "visibility": "collapsed"
-        },
-        {
-          "id": "mindusForge.account",
-          "name": "Account & Usage",
-          "visibility": "collapsed"
+          "name": "Mindus Chat",
+          "icon": "media/activity.svg"
         }
       ]
     },
     "menus": {
-      "commandPalette": [
-        {
-          "command": "mindus-forge.resumeTask",
-          "when": "false"
-        },
-        {
-          "command": "mindus-forge.undoTask",
-          "when": "false"
-        },
-        {
-          "command": "mindus-forge.deleteTask",
-          "when": "false"
-        },
-        {
-          "command": "mindus-forge.renameConversation",
-          "when": "false"
-        },
-        {
-          "command": "mindus-forge.deleteConversation",
-          "when": "false"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "mindus-forge.stopTask",
-          "when": "view == mindusForge.tasks",
-          "group": "navigation"
-        },
-        {
-          "command": "mindus-forge.refresh",
-          "when": "view =~ /^mindusForge\\.(project|history|account)$/",
-          "group": "navigation"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "mindus-forge.resumeTask",
-          "when": "viewItem == task",
-          "group": "inline@1"
-        },
-        {
-          "command": "mindus-forge.undoTask",
-          "when": "viewItem == task",
-          "group": "inline@2"
-        },
-        {
-          "command": "mindus-forge.deleteTask",
-          "when": "viewItem == task",
-          "group": "inline@3"
-        },
-        {
-          "command": "mindus-forge.renameConversation",
-          "when": "viewItem == conversation",
-          "group": "inline@1"
-        },
-        {
-          "command": "mindus-forge.deleteConversation",
-          "when": "viewItem == conversation",
-          "group": "inline@2"
-        }
-      ],
       "mindusForge.editor": [
         {
           "command": "mindus-forge.explain",

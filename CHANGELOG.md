@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0
+### Modifié
+- Une seule vue « Mindus Chat » : la seconde icône « Mindus Forge : outils » et ses cinq sections sont remplacées par un menu dans l’en-tête du chat.
+- AI Agent, Project Explorer, Assistants, Conversation History, Account & Usage et Settings s’ouvrent dans le même panneau, avec retour au chat.
+### Ajouté
+- Recherche par titre dans l’historique, recherche de fichiers et de symboles dans le panneau, page des réglages.
+### Corrigé
+- Suppression de l’ancien fichier `src/webview/chatPanel.ts`, revenu dans le dépôt et empêchant la compilation.
+
 ## 2.1.0
 ### Corrigé
 - Les plans, réponses, rapports et analyses n’ouvrent plus d’onglets « Untitled » : tout s’affiche dans le chat.

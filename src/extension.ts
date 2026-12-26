@@ -6,7 +6,6 @@ import { ProjectIndex } from './core/projectIndex';
 import { redact } from './core/security';
 import { ChatViewProvider } from './providers/chatViewProvider';
 import { CompletionProvider } from './providers/completionProvider';
-import { accountNodes, assistantNodes, HistorySource, Node, projectNodes, taskNodes, Tree } from './providers/trees';
 import { AgentService } from './services/agentService';
 import { Session } from './services/session';
 import { PREVIEW_SCHEME, PreviewProvider, showError, workspaceRoot } from './services/ui';
@@ -29,25 +28,16 @@ export function activate(context: vscode.ExtensionContext) {
     const agent = new AgentService(context, session, preview, output);
     const chat = new ChatViewProvider(context, session, agent);
     agent.attach(chat);
-    const history = new HistorySource(session);
-
-    const trees = {
-        tasks: new Tree(() => taskNodes(agent)), project: new Tree(projectNodes()), assistants: new Tree(assistantNodes),
-        history: new Tree(() => history.nodes()), account: new Tree(() => accountNodes(session)),
-    };
-    for (const [name, tree] of Object.entries(trees)) {
-        context.subscriptions.push(vscode.window.registerTreeDataProvider(`mindusForge.${name}`, tree));
-    }
+    // Le projet affiché suit les créations, suppressions et renommages de fichiers.
+    const projectChanged = () => void chat.refreshPage('project');
     context.subscriptions.push(output,
         vscode.workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, preview),
         vscode.window.registerWebviewViewProvider(ChatViewProvider.id, chat, { webviewOptions: { retainContextWhenHidden: true } }),
         vscode.languages.registerInlineCompletionItemProvider({ pattern: '**' }, new CompletionProvider(session)),
-        session.onDidChange(() => { trees.account.refresh(); trees.history.refresh(); }),
-        agent.onDidChange(() => trees.tasks.refresh()),
-        chat.onDidChange(() => trees.history.refresh()),
-        vscode.workspace.onDidCreateFiles(() => trees.project.refresh()),
-        vscode.workspace.onDidDeleteFiles(() => trees.project.refresh()),
-        vscode.workspace.onDidRenameFiles(() => trees.project.refresh()));
+        chat.onDidChange(() => void chat.refreshPage('history')),
+        vscode.workspace.onDidCreateFiles(projectChanged),
+        vscode.workspace.onDidDeleteFiles(projectChanged),
+        vscode.workspace.onDidRenameFiles(projectChanged));
 
     const register = (name: string, fn: (...args: any[]) => unknown) => context.subscriptions.push(
         vscode.commands.registerCommand(`mindus-forge.${name}`, async (...args: any[]) => {
@@ -59,9 +49,7 @@ export function activate(context: vscode.ExtensionContext) {
     register('openAgent', async () => { await chat.focus(); chat.setMode('agent'); });
     register('newChat', async () => { await chat.focus(); await chat.newConversation(); });
     register('openConversation', async (id: string) => { await chat.focus(); await chat.open(id); });
-    register('showHistory', async () => { await chat.focus(); await chat.showHistory(); });
-    register('renameConversation', (node: Node) => chat.rename(node.ref!));
-    register('deleteConversation', (node: Node) => chat.remove(node.ref!));
+    register('showHistory', async () => { await chat.focus(); await chat.show('history'); });
     register('cancelGeneration', () => chat.cancel());
     register('reviewChanges', async () => {
         const task = agent.tasks.find(t => t.changes.length);
@@ -69,10 +57,9 @@ export function activate(context: vscode.ExtensionContext) {
         await chat.focus();
         chat.taskChanged(task);
     });
-    register('moreHistory', () => { history.loadMore(); trees.history.refresh(); });
     register('connect', () => session.connect());
     register('disconnect', () => session.disconnect());
-    register('refresh', () => { trees.project.refresh(); trees.history.refresh(); return session.refresh(true); });
+    register('refresh', async () => { await session.refresh(true); await chat.refreshPage('project', 'history', 'account'); });
     register('selectModel', () => session.pickModel());
 
     register('generateProject', async () => {
@@ -84,11 +71,6 @@ export function activate(context: vscode.ExtensionContext) {
         if (goal) { await startTask(goal); }
     });
     register('stopTask', () => chat.cancel());
-    register('resumeTask', async (n: Node) => { await chat.focus(); await agent.resume(n.ref!); });
-    register('undoTask', (n: Node) => agent.undo(n.ref!));
-    register('deleteTask', (n: Node) => agent.remove(n.ref!));
-    register('showTaskDiff', (id: string, file: string) => agent.showDiff(id, file));
-
     for (const name of CODE_ACTIONS) { register(name, () => runCodeAction(name, session, preview, chat)); }
     register('complete', () => vscode.commands.executeCommand('editor.action.inlineSuggest.trigger'));
     register('runTests', () => runTests(session, output, chat));

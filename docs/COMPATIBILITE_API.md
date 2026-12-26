@@ -1,8 +1,8 @@
-# Compatibilité API (2.1.0)
+# Compatibilité API (2.2.0)
 
 Vérifiée contre MindusX/MindusAI, commit e53709c, avec `python3 test/contract_backend.py` : vrai code Flask des routes, base de données, IA et recherche simulées. Le serveur en production n’a pas été appelé.
 
-La 2.1.0 utilise les mêmes routes que la 2.0.0 (voir `TECHNIQUE.md`). **Aucune modification du backend n’est requise.**
+La 2.2.0 utilise les mêmes routes que la 2.0.0 (voir `TECHNIQUE.md`). **Aucune modification du backend n’est requise.**
 
 | Demande | État | Raison |
 |---|---|---|

@@ -32,7 +32,7 @@ function create() {
             asRelativePath: u => u.fsPath,
             getConfiguration: () => ({ get: (k, d) => state.config[k] ?? d, inspect: k => ({ globalValue: state.config[k] }), update: async (k, v) => { if (v === undefined) delete state.config[k]; else state.config[k] = v; } }),
         },
-        commands: { registerCommand: (n, f) => { state.commands[n] = f; return disposable(); }, executeCommand: async c => { state.executed.push(c); if (c === 'vscode.diff') state.diffs++; } },
+        commands: { registerCommand: (n, f) => { state.commands[n] = f; return disposable(); }, executeCommand: async (c) => { state.executed.push(c); if (c === 'vscode.diff') state.diffs++; } },
         WorkspaceEdit: class { replace(u, r, t) { state.edit = t; } },
         languages: { registerInlineCompletionItemProvider: disposable },
         env: { clipboard: { writeText: async t => { state.clipboard = t; } }, openExternal: async u => { state.external = u.fsPath; } },
